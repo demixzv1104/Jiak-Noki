@@ -105,6 +105,17 @@ function createApp(db, opts = {}) {
     if (lm && m === "GET" && !lm[2]) return send(res, 200, svc.getLesson(uid, lm[1]));
     if (lm && m === "POST" && lm[2]) return send(res, 200, svc.studyLesson(uid, lm[1]));
     if (m === "GET" && p === "/api/learning") return send(res, 200, svc.learning(uid));
+    // Diccionario
+    if (m === "GET" && p === "/api/dictionary") return send(res, 200, svc.dictionary(uid));
+    if (m === "GET" && p === "/api/dictionary/study") {
+      const lim = q.get("limit"), set = q.get("set") || undefined, category = q.get("category") || undefined;
+      if (set && set.length > 20 || category && category.length > 20) throw S.bad("Parámetro inválido");
+      return send(res, 200, svc.studyQueue(uid, { set, category, limit: lim ? S.V.int(1, 100)(Number(lim)) : 20 }));
+    }
+    const dm = /^\/api\/dictionary\/entries\/([^/]{1,60})(\/grade)?$/.exec(p);
+    if (dm && m === "GET" && !dm[2]) return send(res, 200, svc.dictEntry(uid, decodeURIComponent(dm[1])));
+    if (dm && m === "PATCH" && !dm[2]) return send(res, 200, svc.dictUpdate(uid, decodeURIComponent(dm[1]), body));
+    if (dm && m === "POST" && dm[2]) return send(res, 200, svc.dictGrade(uid, decodeURIComponent(dm[1]), body));
     if (m === "GET" && p === "/api/glossary") return send(res, 200, svc.glossary(uid));
     // Revisión lingüística (solo usuarios con rol reviewer o admin)
     if (m === "GET" && p === "/api/review/entries") return send(res, 200, svc.reviewList(uid, { status: q.get("status") || undefined }));

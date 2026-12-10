@@ -58,6 +58,18 @@ Son 5 unidades. Cada lección es de lectura, de vocabulario, de práctica o est�
 
 **Desbloqueo:** una unidad se abre al completar todas las lecciones disponibles de la anterior.
 
+## Diccionario (`#/diccionario`)
+
+Usa el **mismo banco central** y el **mismo progreso por palabra** (`word_progress`) que el curso y los juegos; no hay bancos ni sistemas de progreso separados.
+
+- **Explorar:** tarjetas por categoría (Saludos y expresiones, Familia y personas, Animales, Naturaleza, Agua, tierra y paisaje, Colores, Objetos cotidianos, Alimentos, Verbos, Números, Palabras relacionadas). El buscador funciona en Jiak noki y en español, ignora acentos y acepta ’ por '. Cada tarjeta muestra la palabra, el significado, la categoría, el audio (o «sin audio»), si está estudiada o aprendida, y un botón de favorita.
+- **Ficha:** escritura, variantes, significado, explicación, ejemplo (o «Sin ejemplo validado»), fuentes con cita y páginas, validación lingüística, tu progreso personal, palabras relacionadas y lección donde aparece. Botones para marcarla como aprendida y como favorita. Abrir la ficha la marca como estudiada.
+- **Estudiar:** una palabra a la vez; revelas el significado y respondes «Ya la conozco», «Necesito practicarla» o «Todavía no la recuerdo». Puedes avanzar y retroceder, y elegir todas, pendientes, para repasar, favoritas o una categoría.
+- **Tarjetas:** sesión de repetición espaciada; primero las vencidas y las difíciles. Calificaciones: «No la recordé», «Me costó», «Bien» y «Fácil». Las no recordadas vuelven al final de la sesión y la siguiente fecha de repaso se programa según la calificación.
+- **Mis palabras:** estudiadas, aprendidas, pendientes, favoritas y que necesitan repaso.
+- **Dos estados distintos:** «Aprendida» es el progreso **personal** del usuario; la **validación lingüística** solo la cambia un revisor. Las palabras en revisión se ven en el diccionario, pero no se practican, no se marcan como aprendidas y no entran a los juegos.
+- **Conexión con los juegos:** las palabras estudiadas y aún no dominadas tienen prioridad en el juego libre. Al responder en un juego aparece «Ver ficha en el diccionario», y los resultados de los juegos actualizan el mismo progreso por palabra.
+
 ## Progreso y repaso
 
 - **Progreso educativo:** se guarda en `lesson_progress`, `word_progress` y `learning_events`. Es independiente del rating; la XP y el rating se siguen calculando con el motor existente.

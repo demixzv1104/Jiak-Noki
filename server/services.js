@@ -196,8 +196,10 @@ function createServices(db, opts = {}) {
       if (lesson) first = shuffle(all.filter((x) => x.lesson === lesson.id));
       const due = learningStore.dueIds(db, userId, iso(), 50).map((id) => byId.get(id)).filter(Boolean).filter((x) => !lesson || x.lesson === lesson.id);
       const dueTake = review ? due : due.slice(0, Math.ceil(want / 2));
+      // Juego libre: también entran palabras que el usuario ya estudió (p. ej. en el Diccionario) y aún no domina.
+      const studied = lesson || review ? [] : shuffle(learningStore.studiedIds(db, userId, 40).map((id) => byId.get(id)).filter(Boolean)).slice(0, Math.ceil(want / 3));
       const seed = [];
-      for (const x of [...dueTake, ...first]) if (seed.length < want && !seed.some((o) => o.id === x.id || overlaps(o, x))) seed.push(x);
+      for (const x of [...dueTake, ...studied, ...first]) if (seed.length < want && !seed.some((o) => o.id === x.id || overlaps(o, x))) seed.push(x);
       if (lesson && seed.length < min) throw new HttpError(409, "Esta lección todavía no tiene suficientes palabras aprobadas para evaluarse", "insufficient");
       if (review && !seed.length) throw new HttpError(409, "No tienes palabras pendientes de repaso por ahora", "nothing_due");
       const chosen = lesson ? seed : pickItems(all, rating, want, seed);
@@ -430,7 +432,9 @@ function createServices(db, opts = {}) {
   const entryPublic = (e, wp) => ({ key: e.entry_key, word: e.label, variants: e.variants_json ? JSON.parse(e.variants_json) : [], meaning: e.meaning, pos: e.pos, topic: e.topic,
     kind: e.kind, context: e.context, example: e.example ? { text: e.example, translation: e.example_translation } : null, notes: e.notes, status: e.status,
     sources: e.sources_json ? JSON.parse(e.sources_json) : [], audio: e.audio_url && e.audio_status === "autorizado" ? { url: e.audio_url } : null, image: e.image_key,
-    related: e.related_json ? JSON.parse(e.related_json) : [], progress: wp ? { box: wp.box, correct: wp.correct, wrong: wp.wrong, learned: !!wp.learned_at, dueAt: wp.due_at } : null });
+    related: e.related_json ? JSON.parse(e.related_json) : [], lesson: e.lesson_id || null, approved: APPROVED.includes(e.status),
+    progress: wp ? { studied: true, box: wp.box, correct: wp.correct, wrong: wp.wrong, learned: !!wp.learned_at, selfLearned: !!wp.self_learned_at, favorite: !!wp.favorite,
+      due: wp.correct + wp.wrong > 0 && wp.due_at <= iso(), dueAt: wp.due_at, lastGrade: wp.last_grade, reviews: wp.reviews } : null });
   function getLesson(userId, lessonId) {
     const l = findLesson(userId, lessonId), wp = learningStore.wordMap(db, userId);
     const rows = db.prepare("SELECT * FROM content_items WHERE modality_id='lexico' AND lesson_id=? AND status<>'no_aprobado' ORDER BY difficulty, id").all(l.id);
@@ -459,13 +463,92 @@ function createServices(db, opts = {}) {
     return { course: { lessonsAvailable: st.lessonsAvailable, lessonsCompleted: st.lessonsCompleted, percent: st.percent,
         units: st.units.map((u) => ({ id: u.id, title: u.title, unlocked: u.unlocked, available: u.available, completed: u.completed })) },
       words: learningStore.summary(db, userId, at), topErrors: learningStore.topErrors(db, userId, 6),
-      modalities: ratingStore.listStats(db, userId), history: learningStore.history(db, userId, 15) };
+      modalities: ratingStore.listStats(db, userId), history: learningStore.history(db, userId, 15),
+      dictionary: dictCounts(userId, visibleRows(), learningStore.wordMap(db, userId)) };
   }
   // Diccionario personal: palabras estudiadas o practicadas (nunca las no aprobadas).
   function glossary(userId) {
     const wp = learningStore.wordMap(db, userId);
     const rows = db.prepare("SELECT c.* FROM word_progress w JOIN content_items c ON c.id=w.content_id WHERE w.user_id=? AND c.status<>'no_aprobado' ORDER BY c.label").all(userId);
     return { entries: rows.map((e) => entryPublic(e, wp.get(e.id))), sources: Object.values(SOURCES).map((f) => ({ id: f.id, cita: f.cita, url: f.url })) };
+  }
+
+  /* ===================== Diccionario (mismo banco central y mismo progreso por palabra) ===================== */
+  const CATEGORIES = [["saludos", "Saludos y expresiones"], ["familia", "Familia y personas"], ["animales", "Animales"], ["naturaleza", "Naturaleza"],
+    ["paisaje", "Agua, tierra y paisaje"], ["colores", "Colores"], ["objetos", "Objetos cotidianos"], ["alimentos", "Alimentos"], ["verbos", "Verbos"],
+    ["numeros", "Números"], ["relacionadas", "Palabras relacionadas"]];
+  const categoryOf = (e) => (e.pos === "verbo" ? "verbos" : e.topic || "otras");
+  const visibleRows = () => db.prepare("SELECT * FROM content_items WHERE modality_id='lexico' AND status<>'no_aprobado' ORDER BY difficulty, label").all();
+  function dictCounts(userId, rows, wp) {
+    const approved = rows.filter((e) => APPROVED.includes(e.status)), now = iso();
+    const p = (e) => wp.get(e.id);
+    const learned = approved.filter((e) => p(e) && p(e).learned_at).length;
+    return { total: rows.length, available: approved.length, inReview: rows.length - approved.length,
+      studied: approved.filter((e) => p(e)).length, learned, pending: approved.length - learned,
+      favorites: rows.filter((e) => p(e) && p(e).favorite).length,
+      needReview: approved.filter((e) => p(e) && p(e).correct + p(e).wrong > 0 && p(e).due_at <= now).length,
+      percent: approved.length ? learned / approved.length : 0 };
+  }
+  function dictionary(userId) {
+    const rows = visibleRows(), wp = learningStore.wordMap(db, userId);
+    const entries = rows.map((e) => ({ ...entryPublic(e, wp.get(e.id)), category: categoryOf(e) }));
+    const cats = CATEGORIES.map(([id, label]) => ({ id, label, count: entries.filter((e) => e.category === id).length })).filter((c) => c.count > 0);
+    return { categories: cats, entries, counts: dictCounts(userId, rows, wp), sources: Object.values(SOURCES).map((f) => ({ id: f.id, cita: f.cita, url: f.url })) };
+  }
+  function lexByKey(key) {
+    if (typeof key !== "string" || !/^[a-z0-9'-]{1,40}$/.test(key)) throw S.bad("Palabra inválida");
+    const e = db.prepare("SELECT * FROM content_items WHERE modality_id='lexico' AND entry_key=? AND status<>'no_aprobado'").get(key);
+    if (!e) throw new HttpError(404, "Palabra no encontrada", "not_found");
+    return e;
+  }
+  // Ficha: abrirla cuenta como «estudiada» (solo palabras aprobadas).
+  function dictEntry(userId, key) {
+    const e = lexByKey(key);
+    if (APPROVED.includes(e.status)) learningStore.markSeen(db, userId, e.id, iso());
+    const wp = learningStore.wordMap(db, userId), rel = e.related_json ? JSON.parse(e.related_json) : [];
+    const related = rel.map((k) => db.prepare("SELECT * FROM content_items WHERE modality_id='lexico' AND entry_key=? AND status<>'no_aprobado'").get(k)).filter(Boolean)
+      .map((r) => ({ key: r.entry_key, word: r.label, meaning: r.meaning }));
+    const pointing = db.prepare("SELECT entry_key, label, meaning, related_json FROM content_items WHERE modality_id='lexico' AND status<>'no_aprobado' AND related_json LIKE ?").all('%"' + key + '"%')
+      .filter((r) => JSON.parse(r.related_json || "[]").includes(key) && !rel.includes(r.entry_key)).map((r) => ({ key: r.entry_key, word: r.label, meaning: r.meaning }));
+    const lesson = e.lesson_id ? allLessons().find((l) => l.id === e.lesson_id) : null;
+    return { ...entryPublic(e, wp.get(e.id)), category: categoryOf(e), categoryLabel: (CATEGORIES.find((c) => c[0] === categoryOf(e)) || [0, "Otras"])[1],
+      related: related.concat(pointing), lessonInfo: lesson ? { id: lesson.id, title: lesson.title } : null,
+      sourcesFull: (e.sources_json ? JSON.parse(e.sources_json) : []).map((x) => ({ ...x, cita: (SOURCES[x.source] || {}).cita })) };
+  }
+  function dictUpdate(userId, key, input) {
+    const e = lexByKey(key), d = S.strict(input, { favorite: (v) => { if (typeof v !== "boolean") throw S.bad("favorite debe ser verdadero o falso"); return v; },
+      learned: (v) => { if (typeof v !== "boolean") throw S.bad("learned debe ser verdadero o falso"); return v; } });
+    if (d.favorite === undefined && d.learned === undefined) throw S.bad("Nada que actualizar");
+    if (d.learned !== undefined && !APPROVED.includes(e.status)) throw new HttpError(409, "Esta palabra está en revisión: aún no se puede marcar como aprendida", "not_approved");
+    return tx(db, () => {
+      const at = iso();
+      if (d.favorite !== undefined) learningStore.setFavorite(db, userId, e.id, d.favorite, at);
+      if (d.learned !== undefined) learningStore.setSelfLearned(db, userId, e.id, d.learned, at);
+      return entryPublic(e, learningStore.wordMap(db, userId).get(e.id));
+    });
+  }
+  function dictGrade(userId, key, input) {
+    const e = lexByKey(key), d = S.strict(input, { grade: (v) => { if (!learningStore.GRADES.includes(v)) throw S.bad("Calificación inválida"); return v; } });
+    if (!d.grade) throw S.bad("Falta la calificación");
+    if (!APPROVED.includes(e.status)) throw new HttpError(409, "Esta palabra está en revisión y no se practica todavía", "not_approved");
+    return tx(db, () => { const r = learningStore.recordGrade(db, userId, e.id, d.grade, iso()); return { key, grade: d.grade, box: r.box, dueAt: r.dueAt, learned: r.box >= learningStore.LEARNED_BOX }; });
+  }
+  // Cola de estudio / tarjetas. Solo palabras aprobadas. «srs»: primero las que tocan y las difíciles (caja baja, más errores), luego estudiadas, luego nuevas.
+  function studyQueue(userId, q) {
+    const set = q.set || "srs";
+    if (!["srs", "all", "favorites", "review", "pending", "category"].includes(set)) throw S.bad("Conjunto inválido");
+    if (set === "category" && !CATEGORIES.some((c) => c[0] === q.category)) throw S.bad("Categoría inválida");
+    const limit = q.limit || 20, now = iso(), wp = learningStore.wordMap(db, userId);
+    let rows = visibleRows().filter((e) => APPROVED.includes(e.status));
+    const P = (e) => wp.get(e.id), isDue = (e) => P(e) && P(e).correct + P(e).wrong > 0 && P(e).due_at <= now;
+    if (set === "favorites") rows = rows.filter((e) => P(e) && P(e).favorite);
+    if (set === "review") rows = rows.filter(isDue);
+    if (set === "pending") rows = rows.filter((e) => !(P(e) && P(e).learned_at));
+    if (set === "category") rows = rows.filter((e) => categoryOf(e) === q.category);
+    const rank = (e) => (isDue(e) ? 0 : P(e) && !P(e).learned_at ? 1 : !P(e) ? 2 : 3);
+    if (set === "srs" || set === "review") rows.sort((a, b) => rank(a) - rank(b) || ((P(a) || {}).box || 0) - ((P(b) || {}).box || 0) || ((P(b) || {}).wrong || 0) - ((P(a) || {}).wrong || 0) || a.difficulty - b.difficulty);
+    if (set === "srs") rows = rows.filter((e) => rank(e) < 3 || isDue(e));    // dominadas y no vencidas no entran hasta que toque
+    return { set, total: rows.length, entries: rows.slice(0, limit).map((e) => ({ ...entryPublic(e, wp.get(e.id)), category: categoryOf(e) })) };
   }
 
   /* ===================== Revisión lingüística (docentes / hablantes) ===================== */
@@ -550,6 +633,6 @@ function createServices(db, opts = {}) {
       return true;
     });
   }
-  return { cfg, getCourse: (u) => courseState(u), getLesson, studyLesson, learning, glossary, reviewList, reviewEntry, setRole, ensureDemoAccount, register, login, logout, authenticate, getMe, updateProfile, getHistory, startRound, currentRound, answer, complete, leaderboard, seasons, stats, closeSeason, limiter, modalities: () => Object.entries(MODALITIES).map(([id, m]) => ({ id, label: m.label, type: m.type })) };
+  return { cfg, dictionary, dictEntry, dictUpdate, dictGrade, studyQueue, getCourse: (u) => courseState(u), getLesson, studyLesson, learning, glossary, reviewList, reviewEntry, setRole, ensureDemoAccount, register, login, logout, authenticate, getMe, updateProfile, getHistory, startRound, currentRound, answer, complete, leaderboard, seasons, stats, closeSeason, limiter, modalities: () => Object.entries(MODALITIES).map(([id, m]) => ({ id, label: m.label, type: m.type })) };
 }
 module.exports = { createServices };

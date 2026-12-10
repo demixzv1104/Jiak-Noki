@@ -469,6 +469,83 @@ const throwsDb = (fn, re) => assert.throws(fn, re);
     assert.strictEqual(d2.prepare("SELECT COUNT(*) n FROM content_items").get().n, n1); d2.close();
   });
 
+  console.log("Diccionario");
+  const Dz = await reg(e, 10, "Lectora Dz"), dzId = uidOf(e, 10);
+  const cid = (key) => e.db.prepare("SELECT id FROM content_items WHERE entry_key=?").get(key).id;
+  await test("catálogo: accesible sin progreso previo; categorías; incluye las en revisión marcadas; nunca las no aprobadas", async () => {
+    const d = (await Dz.get("/api/dictionary")).body;
+    assert.ok(d.categories.some((c) => c.id === "verbos") && d.categories.some((c) => c.id === "numeros") && d.categories.some((c) => c.id === "saludos"));
+    assert.strictEqual(d.entries.length, d.counts.total); assert.ok(d.entries.some((x) => x.status === "en_revision"));
+    assert.ok(!d.entries.some((x) => x.status === "no_aprobado"));
+    assert.strictEqual(d.counts.studied, 0); assert.strictEqual(d.counts.learned, 0); assert.strictEqual(d.counts.pending, d.counts.available);
+    assert.ok(d.entries.every((x) => x.word && x.meaning && x.category && x.sources.length && x.progress === null));
+  });
+  await test("ficha: significado, categoría, fuente con cita, estado y relacionadas; abrirla la marca como estudiada", async () => {
+    const f = (await Dz.get("/api/dictionary/entries/verde")).body;
+    assert.strictEqual(f.word, "siari"); assert.strictEqual(f.categoryLabel, "Colores"); assert.ok(f.sourcesFull[0].cita);
+    assert.ok(f.related.some((r) => r.key === "verde-obscuro"), "relaciones inversas");
+    assert.strictEqual(f.audio, null); assert.strictEqual(f.example, null, "no hay ejemplos inventados");
+    assert.ok(e.db.prepare("SELECT 1 FROM word_progress WHERE user_id=? AND content_id=?").get(dzId, cid("verde")));
+    assert.strictEqual((await Dz.get("/api/dictionary/entries/no-existe")).status, 404);
+    assert.strictEqual((await Dz.get("/api/dictionary/entries/" + encodeURIComponent("x'; DROP TABLE users;--"))).status, 400);
+  });
+  await test("favoritos y «marcar como aprendida»: estado PERSONAL; no cambia la validación lingüística", async () => {
+    const st0 = e.db.prepare("SELECT status FROM content_items WHERE entry_key='verde'").get().status;
+    const f = (await Dz.patch("/api/dictionary/entries/verde", { favorite: true, learned: true })).body;
+    assert.strictEqual(f.progress.favorite, true); assert.strictEqual(f.progress.selfLearned, true); assert.strictEqual(f.progress.learned, true);
+    assert.strictEqual(e.db.prepare("SELECT status FROM content_items WHERE entry_key='verde'").get().status, st0);
+    assert.strictEqual((await Dz.patch("/api/dictionary/entries/padre", { learned: true })).status, 409, "las en revisión no se marcan como aprendidas");
+    assert.strictEqual((await Dz.patch("/api/dictionary/entries/padre", { favorite: true })).status, 200, "pero sí pueden ser favoritas");
+    assert.strictEqual((await Dz.patch("/api/dictionary/entries/verde", { status: "validado_hablante" })).status, 400, "no se puede validar desde aquí");
+    const un = (await Dz.patch("/api/dictionary/entries/verde", { learned: false })).body; assert.strictEqual(un.progress.learned, false);
+    const c = (await Dz.get("/api/dictionary")).body.counts; assert.strictEqual(c.favorites, 2);
+  });
+  await test("tarjetas: calificaciones programan el repaso; «no la recordé» vuelve ya; «ya la conozco» la espacia más", async () => {
+    const g1 = (await Dz.post("/api/dictionary/entries/sol/grade", { grade: "again" })).body; assert.strictEqual(g1.box, 0);
+    const g2 = (await Dz.post("/api/dictionary/entries/luna/grade", { grade: "easy" })).body; assert.strictEqual(g2.box, 2); assert.strictEqual(g2.learned, true);
+    const g3 = (await Dz.post("/api/dictionary/entries/nube/grade", { grade: "hard" })).body; assert.strictEqual(g3.box, 1);
+    assert.ok(g2.dueAt > g3.dueAt && g3.dueAt > g1.dueAt);
+    assert.strictEqual((await Dz.post("/api/dictionary/entries/sol/grade", { grade: "perfecto" })).status, 400);
+    assert.strictEqual((await Dz.post("/api/dictionary/entries/tortilla/grade", { grade: "good" })).status, 409);
+  });
+  await test("cola de estudio: primero las difíciles y vencidas; filtros por favoritas, repaso, pendientes y categoría; sin palabras en revisión", async () => {
+    const q = (await Dz.get("/api/dictionary/study?set=srs&limit=10")).body;
+    assert.strictEqual(q.entries[0].key, "sol", "la que no se recordó va primero");
+    assert.ok(q.entries.every((x) => x.approved));
+    assert.ok(!q.entries.some((x) => x.key === "luna"), "las dominadas no vuelven hasta su fecha");
+    assert.deepStrictEqual((await Dz.get("/api/dictionary/study?set=review")).body.entries.map((x) => x.key), ["sol"]);
+    assert.ok((await Dz.get("/api/dictionary/study?set=favorites")).body.entries.every((x) => x.progress.favorite && x.approved));
+    const cat = (await Dz.get("/api/dictionary/study?set=category&category=animales&limit=50")).body; assert.ok(cat.entries.length >= 10 && cat.entries.every((x) => x.category === "animales"));
+    assert.ok((await Dz.get("/api/dictionary/study?set=pending&limit=100")).body.entries.every((x) => !x.progress || !x.progress.learned));
+    assert.strictEqual((await Dz.get("/api/dictionary/study?set=nada")).status, 400);
+    assert.strictEqual((await Dz.get("/api/dictionary/study?set=category&category=x")).status, 400);
+  });
+  await test("conexión con los juegos: lo estudiado en el diccionario aparece al jugar y el juego actualiza su progreso", async () => {
+    for (const k of ["gato", "caballo", "coyote", "conejo"]) await Dz.get("/api/dictionary/entries/" + k);
+    let seen = false;
+    for (let i = 0; i < 4 && !seen; i++) {
+      const s = (await Dz.post("/api/rounds", { modality: "vocabulario" })).body;
+      const keys = e.db.prepare("SELECT i.entry_key k FROM round_challenges c JOIN content_items i ON i.id=c.content_id WHERE c.round_id=?").all(s.roundId).map((r) => r.k);
+      seen = keys.some((k) => ["gato", "caballo", "coyote", "conejo", "sol", "nube", "verde"].includes(k));
+      if (seen) {
+        const pos = keys.findIndex((k) => ["gato", "caballo", "coyote", "conejo", "sol", "nube", "verde"].includes(k)), id = keyOf(s.roundId, pos);
+        const before = e.db.prepare("SELECT correct FROM word_progress WHERE user_id=? AND content_id=?").get(dzId, id).correct;
+        const r = (await Dz.post("/api/rounds/" + s.roundId + "/answer", { position: pos, optionId: id })).body;
+        assert.ok(r.info && r.info.key, "tras responder se puede abrir la ficha (key)");
+        assert.strictEqual(e.db.prepare("SELECT correct FROM word_progress WHERE user_id=? AND content_id=?").get(dzId, id).correct, before + 1);
+      }
+    }
+    assert.ok(seen, "alguna palabra estudiada en el diccionario apareció en el juego");
+  });
+  await test("progreso del diccionario en el perfil: totales, estudiadas, aprendidas, pendientes, %, favoritos y repaso; persiste", async () => {
+    const lr = (await Dz.get("/api/learning")).body.dictionary;
+    for (const k of ["total", "available", "studied", "learned", "pending", "favorites", "needReview", "percent"]) assert.ok(k in lr, k);
+    assert.ok(lr.studied >= 8 && lr.learned >= 1 && lr.favorites === 2, JSON.stringify(lr));
+    assert.strictEqual(lr.needReview, (await Dz.get("/api/dictionary/study?set=review&limit=100")).body.total, "el contador coincide con la cola de repaso");
+    assert.strictEqual(lr.learned + lr.pending, lr.available);
+    const other = (await A.get("/api/dictionary")).body; assert.ok(!other.entries.some((x) => x.progress && x.progress.favorite && x.key === "padre"), "los favoritos son de cada usuario");
+  });
+
   console.log("Publicación en internet");
   await test("detrás de un proxy: el límite de registros es por IP real (X-Forwarded-For), no compartido", async () => {
     const db2 = openDb(":memory:"), srv = createApp(db2, { secureCookies: false, trustProxy: true });

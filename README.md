@@ -118,6 +118,7 @@ Es una aplicación de una sola página con rutas por `#`. Cada sección es una v
 
 | Ruta | Sección | Contenido |
 |---|---|---|
+| `#/diccionario` | Diccionario | Explorar por categorías con buscador, ficha de cada palabra, modo Estudiar, Tarjetas (repetición espaciada) y Mis palabras (estudiadas, aprendidas, pendientes, favoritas, repaso) |
 | `#/aprender` | Aprender Jiak Noki | Curso de 5 unidades desbloqueables, lecciones paso a paso, repaso, diccionario personal y progreso |
 | `#/revision` | Revisión | Solo para revisores (docentes o hablantes): aprobar, retirar o marcar entradas, con nota y bitácora |
 | `#/inicio` | Inicio (HUD) | Saludo, usuario con nivel, barra de progreso, XP y notificaciones; panel «Comenzar»; juegos destacados; actividad reciente; tabla de posiciones |
@@ -182,7 +183,7 @@ SQLite en un archivo, con migraciones aditivas por `PRAGMA user_version` (nunca 
 | `content_items` (banco `lexico`) | Banco central: palabra, variantes, significado, categoría, contexto, ejemplo, audio, fuentes, estado | — |
 | `lexicon_reviews` | Bitácora de revisiones lingüísticas (solo inserción) | N:1 `content_items`, `users` |
 | `lesson_progress` | Lecciones estudiadas y completadas, mejor resultado, intentos | N:1 `users` |
-| `word_progress` | Repetición espaciada por palabra: caja, aciertos, errores, próximo repaso | N:1 `users`, `content_items` |
+| `word_progress` | Progreso por palabra (curso, diccionario y juegos): caja de repaso, aciertos, errores, próximo repaso, favorita, marca personal de aprendida | N:1 `users`, `content_items` |
 | `learning_events` | Historial de aprendizaje | N:1 `users` |
 
 ## 9. Seguridad
@@ -217,8 +218,8 @@ SQLite en un archivo, con migraciones aditivas por `PRAGMA user_version` (nunca 
 | Suite | Comando | Resultado |
 |---|---|---|
 | Motor de progreso | `node tests/progress-engine.test.js` | **33 correctas, 0 fallidas** |
-| Backend (HTTP real + SQLite) | `node --no-warnings tests/backend.test.js` | **53 correctas, 0 fallidas** |
-| Navegador (Chromium, Playwright) | `node --no-warnings tests/e2e.test.js` | **27 correctas, 0 fallidas** |
+| Backend (HTTP real + SQLite) | `node --no-warnings tests/backend.test.js` | **60 correctas, 0 fallidas** |
+| Navegador (Chromium, Playwright) | `node --no-warnings tests/e2e.test.js` | **34 correctas, 0 fallidas** |
 
 Lo que cubren:
 - **Fórmulas y separación:** fórmulas y ejemplos aprobados, valores de K, mínimo 100, XP que nunca baja, tope diario, separación rating/XP e independencia entre modalidades.

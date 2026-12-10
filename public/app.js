@@ -146,7 +146,7 @@
   const loadSession = async () => { S.me = (await api("GET", "/api/session")).me; return S.me; };
 
   /* ===================== Navegación ===================== */
-  const NAV = [["inicio", "Inicio", "home"], ["aprender", "Aprender", "cap"], ["perfil", "Perfil", "user"], ["juegos", "Juegos", "games"], ["clasificacion", "Clasificación", "trophy"],
+  const NAV = [["inicio", "Inicio", "home"], ["aprender", "Aprender", "cap"], ["diccionario", "Diccionario", "book"], ["perfil", "Perfil", "user"], ["juegos", "Juegos", "games"], ["clasificacion", "Clasificación", "trophy"],
     ["conocimiento", "Conocimiento", "leaf"], ["ajustes", "Ajustes", "gear"], ["informacion", "Información", "info"]];
   const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
   const parseRoute = () => { const p = (location.hash || "#/inicio").replace(/^#\/?/, "").split("/").filter(Boolean); return { name: p[0] || "inicio", arg: p[1], arg2: p[2] }; };
@@ -179,7 +179,7 @@
     }
     if (!S.me) return renderAuth(r.arg === "registro" ? "register" : "login");
     if (r.name === "acceso") return go("#/inicio");
-    const views = { inicio: viewHome, aprender: viewLearn, revision: viewReview, perfil: viewProfile, juegos: r.arg ? viewGame : viewGames, clasificacion: viewBoard, conocimiento: viewKnowledge, ajustes: viewSettings, informacion: viewInfo };
+    const views = { inicio: viewHome, aprender: viewLearn, diccionario: viewDictionary, revision: viewReview, perfil: viewProfile, juegos: r.arg ? viewGame : viewGames, clasificacion: viewBoard, conocimiento: viewKnowledge, ajustes: viewSettings, informacion: viewInfo };
     const fn = views[r.name];
     shell(fn ? r.name : "");
     S.notifOpen = false;
@@ -353,7 +353,8 @@
       : '<p class="q-label">' + (r.modality === "expresiones" ? (r.content === "lexico" ? "¿Qué significa esta expresión?" : "¿Para qué se usa esta expresión?") : "¿Qué significa?") + '</p><p class="q-word"' + (r.content === "lexico" ? ' lang="yaq"' : "") + ">" + esc(c.prompt) + "</p>";
     const fb = done ? '<div class="fb ' + (c.isCorrect ? "ok" : "bad") + '" role="status">' + (c.isCorrect ? "Correcto." : "Incorrecto. La respuesta era «" + esc((c.options.find((o) => o.id === c.correctOptionId) || {}).text) + "».") + "</div>" : "";
     const info = done && c.info ? '<div class="explain">' + '<p><b lang="yaq">' + esc(c.info.word) + "</b>" + (c.info.variants.length ? ' <span class="muted small">(también: ' + c.info.variants.map(esc).join(", ") + ")</span>" : "") + " — " + esc(c.info.meaning) + "</p>" +
-      (c.info.context ? '<p class="small">' + esc(c.info.context) + "</p>" : "") + '<div class="wmeta">' + StatusBadge(c.info.status) + "</div>" + SourceLine(c.info.sources) + "</div>" : "";
+      (c.info.context ? '<p class="small">' + esc(c.info.context) + "</p>" : "") + '<div class="wmeta">' + StatusBadge(c.info.status) + "</div>" + SourceLine(c.info.sources) +
+      '<a class="link" href="#/diccionario/palabra/' + esc(c.info.key) + '">' + I("book", 16) + "Ver ficha en el diccionario</a></div>" : "";
     return '<div class="panel">' + RoundNote(g) + Bar(answeredCount(r), r.total, "", "Progreso de la ronda") + '<div class="meta"><span>' + (audio ? "Clip " : "Pregunta ") + (g.idx + 1) + " de " + r.total + "</span><span>Dificultad " + esc(c.band) + "</span></div>" +
       prompt + '<div class="opts" role="group" aria-label="Opciones de respuesta">' + opts + "</div>" + fb + info + (g.err ? '<div class="form-error" role="alert">' + esc(g.err) + "</div>" : "") +
       (done ? '<p></p><div class="actions"><button class="btn" data-act="g-next">' + (allAnswered(r) ? "Ver resultados" : "Siguiente") + "</button></div>" : '<p class="muted small" style="margin:12px 0 0">Atajo: teclas 1 a 4.</p>') + "</div>";
@@ -365,7 +366,8 @@
     const lex = c.direction === "es-yaq";
     const fb = done ? '<div class="fb ' + (c.isCorrect ? "ok" : "bad") + '" role="status">' + (c.isCorrect ? "Correcto." : esc(HINTS[g.hint] || "Incorrecto.") + " Respuesta esperada: «" + esc(c.expected) + "»" + (c.accepted && c.accepted.length > 1 ? " (también se acepta: " + c.accepted.slice(1).map(esc).join(", ") + ")" : "")) +
       (!c.isCorrect && c.answerText != null ? "<small>Escribiste: «" + esc(c.answerText) + "»</small>" : "") + "</div>" : "";
-    const info = done && c.info ? '<div class="explain"><div class="wmeta">' + StatusBadge(c.info.status) + "</div>" + (c.info.context ? '<p class="small">' + esc(c.info.context) + "</p>" : "") + SourceLine(c.info.sources) + "</div>" : "";
+    const info = done && c.info ? '<div class="explain"><div class="wmeta">' + StatusBadge(c.info.status) + "</div>" + (c.info.context ? '<p class="small">' + esc(c.info.context) + "</p>" : "") + SourceLine(c.info.sources) +
+      '<a class="link" href="#/diccionario/palabra/' + esc(c.info.key) + '">' + I("book", 16) + "Ver ficha en el diccionario</a></div>" : "";
     return '<div class="panel">' + (lex ? LexNote() : DemoNote("Ejercicio de demostración: escribes en español el significado de una palabra demo.")) +
       Bar(answeredCount(r), r.total, "", "Progreso de la ronda") + '<div class="meta"><span>Palabra ' + (g.idx + 1) + " de " + r.total + "</span><span>Dificultad " + esc(c.band) + "</span></div>" +
       (lex ? '<p class="q-label">Escribe en Jiak noki</p><p class="q-word">' + esc(c.prompt) + "</p>" : '<p class="q-label">Escribe el significado de</p><p class="q-word">' + esc(c.prompt) + "</p>") +
@@ -399,7 +401,7 @@
     const scoreLine = g.mod === "memorama" ? r.score.correct + " de " + r.score.total + " parejas" : r.score.correct + " de " + r.score.total;
     const review = g.round && g.round.challenges ? g.round.challenges.filter((c) => c.answered && !c.isCorrect) : [];
     const reviewHtml = r.toReview ? (r.toReview.length ? '<div class="sep"><h3>Para repasar</h3><p class="small muted">Estas palabras volverán pronto en tus repasos.</p><ul class="lines review">' +
-      r.toReview.map((w) => '<li><b lang="yaq">' + esc(w.word) + "</b> → " + esc(w.meaning) + "</li>").join("") + "</ul></div>" : '<p class="muted" style="margin-top:16px">Sin errores en esta ronda.</p>')
+      r.toReview.map((w) => '<li><span><b lang="yaq">' + esc(w.word) + "</b> → " + esc(w.meaning) + '</span><a class="link" href="#/diccionario/palabra/' + esc(w.key) + '">Ver ficha</a></li>').join("") + "</ul></div>" : '<p class="muted" style="margin-top:16px">Sin errores en esta ronda.</p>')
       : g.mod === "memorama" ? "" : review.length ? '<div class="sep"><h3>Para repasar</h3><ul class="lines review">' + review.map((c) => "<li><b>" + esc(c.prompt || c.transcript) + "</b> → " +
       esc(c.expected || (c.options.find((o) => o.id === c.correctOptionId) || {}).text) + "</li>").join("") + "</ul></div>" : '<p class="muted" style="margin-top:16px">Respondiste todo bien en esta ronda.</p>';
     const lessonHtml = r.lesson ? '<div class="banner' + (r.lesson.passed ? "" : " warn") + '">' + (r.lesson.passed ? "¡Lección completada!" : "Aún no se completa la lección: necesitas al menos " + pct(r.lesson.threshold) + " de aciertos. Repasa las palabras e inténtalo de nuevo.") + "</div>" : "";
@@ -546,7 +548,11 @@
     });
     api("GET", "/api/learning").then((lr) => { const el = $("#pf-learn"); if (!el) return;
       el.innerHTML = '<h2 style="font-size:1.2em;margin-bottom:10px">Aprendizaje</h2><p class="muted small">Tu avance en el curso es independiente del rating.</p><div class="tiles"><div class="tile"><small>Avance del curso</small><b>' + pct(lr.course.percent) + '</b></div><div class="tile"><small>Lecciones</small><b>' + lr.course.lessonsCompleted + " / " + lr.course.lessonsAvailable +
-        '</b></div><div class="tile"><small>Palabras aprendidas</small><b>' + lr.words.wordsLearned + '</b></div><div class="tile"><small>Para repasar</small><b>' + lr.words.dueForReview + '</b></div></div><p></p><div class="actions"><a class="btn ghost small" href="#/aprender/progreso">Ver progreso detallado</a><a class="btn ghost small" href="#/aprender/diccionario">Mi diccionario</a></div>'; })
+        '</b></div><div class="tile"><small>Palabras aprendidas</small><b>' + lr.words.wordsLearned + '</b></div><div class="tile"><small>Para repasar</small><b>' + lr.words.dueForReview + "</b></div></div>" +
+        '<h3 style="font-size:1.05em;margin:16px 0 8px">Diccionario</h3><div class="tiles"><div class="tile"><small>Disponibles</small><b>' + lr.dictionary.available + '</b></div><div class="tile"><small>Estudiadas</small><b>' + lr.dictionary.studied +
+        '</b></div><div class="tile"><small>Aprendidas</small><b>' + lr.dictionary.learned + '</b></div><div class="tile"><small>Pendientes</small><b>' + lr.dictionary.pending + '</b></div><div class="tile"><small>Favoritas</small><b>' + lr.dictionary.favorites +
+        '</b></div><div class="tile"><small>Necesitan repaso</small><b>' + lr.dictionary.needReview + '</b></div></div><p class="small muted" style="margin:8px 0 6px">Progreso: ' + pct(lr.dictionary.percent) + " de las palabras disponibles</p>" + Bar(lr.dictionary.learned, lr.dictionary.available, "sage", "Progreso del diccionario") +
+        '<p class="small muted">«Aprendida» es tu progreso personal; no significa que la palabra esté validada lingüísticamente.</p><p></p><div class="actions"><a class="btn ghost small" href="#/aprender/progreso">Ver progreso detallado</a><a class="btn ghost small" href="#/diccionario/mis-palabras">Mis palabras</a></div>'; applyBars(el); })
       .catch((e) => { const el = $("#pf-learn"); if (el) el.innerHTML = ErrorBox(e); });
     try {
       const h = await api("GET", "/api/me/history?limit=20"), el = $("#pf-hist"); if (!el) return;
@@ -558,7 +564,7 @@
 
   /* ===================== Aprender Jiak Noki (curso) ===================== */
   async function viewLearn(arg) {
-    if (arg === "diccionario") return viewGlossary();
+    if (arg === "diccionario") { location.replace("#/diccionario/mis-palabras"); return; }
     if (arg === "progreso") return viewLearningProgress();
     if (arg) return viewLesson(arg);
     setView('<div class="page-head"><div><h1>Aprender Jiak Noki</h1><p class="muted">Primero aprendes, después practicas. Cada palabra muestra su fuente y su estado de validación.</p></div></div><div id="learn">' + Loading() + "</div>", "Aprender");
@@ -568,7 +574,7 @@
     el.innerHTML = '<section class="panel pad learn-head"><div class="tiles"><div class="tile"><small>Avance del curso</small><b>' + pct(c.percent) + '</b></div><div class="tile"><small>Lecciones completadas</small><b>' + c.lessonsCompleted + " / " + c.lessonsAvailable + "</b></div>" +
       '<div class="tile"><small>Palabras aprendidas</small><b>' + lr.words.wordsLearned + '</b></div><div class="tile"><small>Para repasar hoy</small><b>' + due + "</b></div></div><p></p>" + Bar(c.lessonsCompleted, c.lessonsAvailable, "sage", "Avance del curso") +
       '<p></p><div class="actions">' + (due ? '<a class="btn" href="#/juegos/vocabulario/repaso">' + I("repeat", 18) + "Repasar " + due + " palabra" + (due === 1 ? "" : "s") + "</a>" : "") +
-      '<a class="btn ghost small" href="#/aprender/diccionario">' + I("book", 18) + 'Mi diccionario</a><a class="btn ghost small" href="#/aprender/progreso">' + I("star", 18) + "Mi progreso</a></div></section>" +
+      '<a class="btn ghost small" href="#/diccionario">' + I("book", 18) + 'Diccionario</a><a class="btn ghost small" href="#/aprender/progreso">' + I("star", 18) + "Mi progreso</a></div></section>" +
       '<div class="demo-note lex" role="note">' + I("info", 18) + "<span>" + esc(DEMO_TEXT) + "</span></div>" +
       '<div class="units">' + c.units.map((u, i) => '<section class="panel unit' + (u.unlocked ? "" : " locked") + '" aria-labelledby="ut-' + u.id + '"><div class="unit-head"><span class="unit-num" aria-hidden="true">' + ROMAN[i] + "</span><div><h2 id=\"ut-" + u.id + "\">Unidad " + (i + 1) + ". " + esc(u.title) + "</h2><p class=\"muted small\">" + esc(u.desc) + "</p></div>" +
         (u.unlocked ? '<span class="chip">' + u.completed + " / " + u.available + "</span>" : '<span class="chip">' + I("lock", 14) + "Bloqueada</span>") + "</div>" +
@@ -668,6 +674,138 @@
     applyBars(el);
   }
 
+  /* ===================== Diccionario: explorar, ficha, estudiar, tarjetas y mis palabras ===================== */
+  const DICT_TABS = [["", "Explorar", "book"], ["estudiar", "Estudiar", "cap"], ["tarjetas", "Tarjetas", "repeat"], ["mis-palabras", "Mis palabras", "star"]];
+  const CAT_LABEL = (d, id) => ((d.categories.find((c) => c.id === id) || {}).label || id);
+  const isMine = (e, f) => { const p = e.progress; return f === "estudiadas" ? !!p : f === "aprendidas" ? !!(p && p.learned) : f === "favoritas" ? !!(p && p.favorite)
+    : f === "repaso" ? !!(p && p.due) : f === "pendientes" ? e.approved && !(p && p.learned) : true; };
+  function DictHeader(active, c) {
+    return '<div class="page-head"><div><h1>Diccionario</h1><p class="muted">Aprende cada palabra antes de encontrarla en los juegos. Todas vienen del mismo banco central.</p></div></div>' +
+      (c ? '<div class="tiles dict-tiles"><div class="tile"><small>Disponibles</small><b>' + c.available + '</b></div><div class="tile"><small>Estudiadas</small><b>' + c.studied + '</b></div><div class="tile"><small>Aprendidas</small><b>' + c.learned +
+        '</b></div><div class="tile"><small>Para repasar</small><b>' + c.needReview + '</b></div><div class="tile"><small>Favoritas</small><b>' + c.favorites + '</b></div><div class="tile"><small>Progreso</small><b>' + pct(c.percent) + "</b></div></div><p></p>" : "") +
+      '<nav class="tabs" aria-label="Secciones del diccionario">' + DICT_TABS.map(([k, l, ic]) => '<a href="#/diccionario' + (k ? "/" + k : "") + '"' + (k === active ? ' aria-current="page"' : "") + ">" + I(ic, 18) + l + "</a>").join("") + "</nav><p></p>";
+  }
+  async function loadDict() { S.dict = Object.assign({ cat: "todas", q: "" }, S.dict || {}, { data: await api("GET", "/api/dictionary") }); return S.dict.data; }
+  async function viewDictionary(arg, arg2) {
+    if (arg === "palabra" && arg2) return viewWord(arg2);
+    if (arg === "estudiar" || arg === "tarjetas") { setView(DictHeader(arg) + '<div id="dz">' + Loading() + "</div>", "Diccionario"); return startStudy(arg, S.study && S.study.mode === arg ? S.study.set : arg === "tarjetas" ? "srs" : "all", S.study && S.study.mode === arg ? S.study.category : undefined); }
+    if (arg === "mis-palabras") { setView(DictHeader("mis-palabras") + '<div id="dz">' + Loading() + "</div>", "Mis palabras"); const d = await loadDict(); $("#view").innerHTML = DictHeader("mis-palabras", d.counts) + '<div id="dz"></div>'; S.mine = S.mine || "estudiadas"; return renderMine(); }
+    setView(DictHeader("") + '<div id="dz">' + Loading() + "</div>", "Diccionario");
+    const d = await loadDict();
+    $("#view").innerHTML = DictHeader("", d.counts) + '<div class="field"><label for="d-q">Buscar en Jiak noki o en español</label><input id="d-q" type="search" autocomplete="off" placeholder="Ej.: maaso, venado, agua" value="' + esc(S.dict.q) + '"></div>' +
+      '<div class="seg chips-row" role="group" aria-label="Categorías">' + [{ id: "todas", label: "Todas", count: d.entries.length }].concat(d.categories).map((c) => '<button type="button" data-act="d-cat" data-cat="' + c.id + '" aria-pressed="' + (S.dict.cat === c.id) + '">' + esc(c.label) + ' <span class="muted">' + c.count + "</span></button>").join("") + "</div><p></p>" +
+      '<div id="dz"></div>' + (d.counts.inReview ? '<p class="small muted">' + d.counts.inReview + " palabras están «En revisión» por diferencias entre fuentes: se muestran marcadas y no se practican ni se evalúan todavía.</p>" : "");
+    renderExplore();
+  }
+  const norm2 = (t) => String(t || "").toLocaleLowerCase("es").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’‘ʼ]/g, "'");
+  function DictCard(e, d) {
+    const p = e.progress;
+    return '<article class="dcard' + (e.approved ? "" : " rev") + '"><a class="dlink" href="#/diccionario/palabra/' + esc(e.key) + '"><span class="wword" lang="yaq">' + esc(e.word) + '</span><span class="wmean">' + esc(e.meaning) + '</span><span class="small muted">' + esc(CAT_LABEL(d, e.category)) + "</span></a>" +
+      '<div class="dfoot"><div class="wmeta">' + (p && p.learned ? '<span class="badge ok">' + I("check", 12) + " Aprendida</span>" : p ? '<span class="badge">Estudiada</span>' : '<span class="badge muted-b">Sin estudiar</span>') + (e.approved ? "" : StatusBadge(e.status)) + "</div>" +
+      (e.audio ? '<button class="icon-btn" data-act="play-audio" data-src="' + esc(e.audio.url) + '" aria-label="Escuchar ' + esc(e.word) + '">' + I("speaker", 20) + "</button>" : '<span class="icon-btn off" title="Pronunciación pendiente: aún no hay grabación autorizada" aria-label="Sin audio todavía">' + I("speaker", 20) + "</span>") +
+      '<button class="icon-btn fav" data-act="d-fav" data-key="' + esc(e.key) + '" aria-pressed="' + !!(p && p.favorite) + '" aria-label="' + (p && p.favorite ? "Quitar de favoritas: " : "Agregar a favoritas: ") + esc(e.word) + '">' + I("star", 20) + "</button></div></article>";
+  }
+  function renderExplore(keepFocus) {
+    const d = S.dict.data, el = $("#dz"); if (!el) return;
+    const q = norm2(S.dict.q.trim());
+    const list = d.entries.filter((e) => (S.dict.cat === "todas" || e.category === S.dict.cat) && (!q || norm2(e.word).includes(q) || norm2(e.meaning).includes(q) || e.variants.some((v) => norm2(v).includes(q))));
+    $$('[data-act="d-cat"]').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cat === S.dict.cat)));
+    if (!list.length) { el.innerHTML = '<div class="panel pad"><p class="muted" style="margin:0">No hay palabras que coincidan. Solo se incluyen palabras con respaldo en las fuentes; no se agregan traducciones inventadas.</p></div>'; return; }
+    const groups = (S.dict.cat === "todas" ? d.categories.map((c) => c.id) : [S.dict.cat]).map((id) => [id, list.filter((e) => e.category === id)]).filter((g) => g[1].length);
+    el.innerHTML = '<p class="small muted" role="status">' + list.length + " palabra" + (list.length === 1 ? "" : "s") + "</p>" + groups.map(([id, es]) => '<section class="dgroup"><h2>' + esc(CAT_LABEL(d, id)) + '</h2><div class="dgrid">' + es.map((e) => DictCard(e, d)).join("") + "</div></section>").join("");
+    if (keepFocus) { const i = $("#d-q"); if (i && document.activeElement !== i) i.focus(); }
+  }
+  async function dictToggle(key, field, value, btn) {
+    btn.disabled = true;
+    try {
+      const r = await api("PATCH", "/api/dictionary/entries/" + encodeURIComponent(key), { [field]: value });
+      if (S.dict && S.dict.data) { const e = S.dict.data.entries.find((x) => x.key === key); if (e) e.progress = r.progress; }
+      const route = parseRoute();
+      if (route.arg === "palabra") return viewWord(key, field === "learned" ? (value ? "Marcada como aprendida (en tu progreso personal)." : "Quitada de aprendidas.") : value ? "Agregada a favoritas." : "Quitada de favoritas.");
+      btn.setAttribute("aria-pressed", String(value)); btn.setAttribute("aria-label", (value ? "Quitar de favoritas: " : "Agregar a favoritas: ") + key);
+      if (route.arg === "mis-palabras") renderMine();
+    } catch (e) { alertBox(e.message); } finally { btn.disabled = false; }
+  }
+  function alertBox(msg) { const v = $("#view"), d = document.createElement("div"); d.className = "form-error"; d.setAttribute("role", "alert"); d.textContent = msg; v.prepend(d); setTimeout(() => d.remove(), 5000); }
+
+  async function viewWord(key, note) {
+    setView('<div id="wd">' + Loading() + "</div>", "Palabra");
+    let e; try { e = await api("GET", "/api/dictionary/entries/" + encodeURIComponent(key)); }
+    catch (err) { return setView('<div class="panel pad"><h1>Palabra no encontrada</h1><p>' + esc(err.message) + '</p><a class="btn" href="#/diccionario">Volver al diccionario</a></div>', "Diccionario"); }
+    const p = e.progress || {};
+    setView('<div class="game"><div class="game-top"><a class="link" href="#/diccionario">' + I("back", 18) + "Diccionario</a></div>" + (note ? '<div class="form-ok" role="status">' + esc(note) + "</div>" : "") +
+      '<article class="panel ficha"><p class="small muted">' + esc(e.categoryLabel) + (e.pos ? " · " + esc(e.pos) : "") + '</p><h1 class="wword big" lang="yaq">' + esc(e.word) + "</h1>" +
+      (e.variants.length ? '<p class="muted">También registrada como: <span lang="yaq">' + e.variants.map(esc).join(", ") + "</span></p>" : "") +
+      '<p class="wmean big">' + esc(e.meaning) + "</p>" +
+      '<div class="actions">' + (e.audio ? '<button class="btn" data-act="play-audio" data-src="' + esc(e.audio.url) + '">' + I("speaker", 18) + "Escuchar</button>" : '<p class="small muted inl" style="margin:0">' + I("speaker", 16) + "<span>Pronunciación pendiente: aún no hay una grabación autorizada.</span></p>") + "</div>" +
+      '<div class="ficha-grid"><section><h2>Explicación</h2>' + (e.context ? "<p>" + esc(e.context) + "</p>" : '<p class="muted">Sin explicación adicional en las fuentes.</p>') + (e.notes ? '<p class="note-l small">' + esc(e.notes) + "</p>" : "") +
+      "<h2>Ejemplo de uso</h2>" + (e.example ? '<p lang="yaq"><b>' + esc(e.example.text) + "</b></p><p>" + esc(e.example.translation) + "</p>" : '<p class="muted">Sin ejemplo validado todavía. No se inventan ejemplos.</p>') +
+      (e.related.length ? "<h2>Palabras relacionadas</h2><ul class=\"lines\">" + e.related.map((r) => '<li><a href="#/diccionario/palabra/' + esc(r.key) + '" lang="yaq">' + esc(r.word) + "</a><span>" + esc(r.meaning) + "</span></li>").join("") + "</ul>" : "") + "</section>" +
+      '<section><h2>Validación lingüística</h2><div class="wmeta">' + StatusBadge(e.status) + '</div><p class="small muted">' + esc((STATUS[e.status] || [])[1] || "") + "</p>" +
+      "<h2>Fuente de referencia</h2><ul class=\"refs-l\">" + Array.from(e.sourcesFull.reduce((m, x) => m.set(x.source, (m.get(x.source) || { cita: x.cita || x.source, refs: [] })) && (m.get(x.source).refs.push(x.ref), m), new Map()).values())
+        .map((g) => "<li>" + esc(g.cita) + " <b>" + g.refs.map(esc).join("; ") + "</b></li>").join("") + "</ul>" +
+      '<h2>Tu progreso</h2><p class="small muted">Es personal y distinto de la validación lingüística.</p><ul class="lines"><li><span>Estado</span><b>' + (p.learned ? "Aprendida" + (p.selfLearned ? " (marcada por ti)" : "") : p.studied ? "Estudiada" : "Sin estudiar") + "</b></li>" +
+      (p.studied ? "<li><span>Aciertos / errores</span><b>" + p.correct + " / " + p.wrong + "</b></li><li><span>Próximo repaso</span><b>" + (p.correct + p.wrong > 0 || p.reviews ? fmtDate(p.dueAt) : "—") + "</b></li>" : "") + "</ul>" +
+      (e.lessonInfo ? '<p class="small">Aparece en la lección <a href="#/aprender/' + esc(e.lessonInfo.id) + '">«' + esc(e.lessonInfo.title) + "»</a>.</p>" : "") + "</section></div>" +
+      '<div class="actions">' + (e.approved ? '<button class="btn" data-act="d-learned" data-key="' + esc(e.key) + '" aria-pressed="' + !!p.learned + '">' + I("check", 18) + (p.learned ? "Quitar de aprendidas" : "Marcar como aprendida") + "</button>" : '<p class="small muted" style="margin:0">Palabra en revisión: no se puede marcar como aprendida ni practicar todavía.</p>') +
+      '<button class="btn ghost" data-act="d-fav" data-key="' + esc(e.key) + '" aria-pressed="' + !!p.favorite + '">' + I("star", 18) + (p.favorite ? "Quitar de favoritas" : "Agregar a favoritas") + "</button>" +
+      (e.approved ? '<a class="btn ghost" href="#/diccionario/tarjetas">' + I("repeat", 18) + "Practicar con tarjetas</a>" : "") + "</div></article></div>", e.word);
+  }
+
+  // Estudiar (recorrido con autoevaluación, adelante y atrás) y Tarjetas (repetición espaciada con 4 calificaciones).
+  const STUDY_SETS = [["all", "Todas las palabras"], ["pending", "Pendientes"], ["review", "Para repasar"], ["favorites", "Favoritas"]];
+  async function startStudy(mode, set, category) {
+    const el = $("#dz"); if (el) el.innerHTML = Loading();
+    let d = S.dict && S.dict.data; if (!d) d = await loadDict();
+    const qs = "set=" + encodeURIComponent(set || "all") + (set === "category" ? "&category=" + encodeURIComponent(category) : "") + "&limit=" + (mode === "tarjetas" ? 20 : 100);
+    const r = await api("GET", "/api/dictionary/study?" + qs);
+    S.study = { mode, set, category, items: r.entries, i: 0, reveal: false, graded: {}, tally: { again: 0, hard: 0, good: 0, easy: 0 }, done: false, requeued: {} };
+    const v = $("#view"); v.innerHTML = DictHeader(mode, d.counts) + '<div id="dz"></div>'; renderStudy();
+  }
+  function renderStudy(focusSel) {
+    const st = S.study, el = $("#dz"), d = S.dict.data; if (!el) return;
+    const opts = (st.mode === "tarjetas" ? [["srs", "Sesión recomendada (repaso espaciado)"]] : []).concat(STUDY_SETS).concat(d.categories.filter((c) => c.id !== "relacionadas" || true).map((c) => ["category:" + c.id, "Categoría: " + c.label]));
+    const cur = st.set === "category" ? "category:" + st.category : st.set;
+    const picker = '<div class="field"><label for="st-set">Palabras</label><select id="st-set">' + opts.map(([v, l]) => '<option value="' + v + '"' + (v === cur ? " selected" : "") + ">" + esc(l) + "</option>").join("") + "</select></div>";
+    if (!st.items.length) { el.innerHTML = picker + '<div class="panel pad"><p class="muted" style="margin:0">' + (st.set === "review" ? "No tienes palabras pendientes de repaso por ahora." : st.set === "favorites" ? "Aún no tienes palabras favoritas. Márcalas con la estrella en el diccionario." : st.mode === "tarjetas" ? "No hay tarjetas para hoy: las palabras que dominas volverán cuando toque repasarlas." : "No hay palabras en este conjunto.") + '</p><p></p><a class="btn ghost small" href="#/diccionario">Explorar el diccionario</a></div>'; return; }
+    if (st.done) {
+      el.innerHTML = picker + '<div class="panel pad"><h2>Sesión terminada</h2><p></p><div class="tiles"><div class="tile"><small>No la recordé</small><b>' + st.tally.again + '</b></div><div class="tile"><small>Me costó</small><b>' + st.tally.hard + '</b></div><div class="tile"><small>Bien</small><b>' + st.tally.good + '</b></div><div class="tile"><small>Fácil</small><b>' + st.tally.easy + "</b></div></div>" +
+        '<p class="small muted">Las palabras que no recordaste volverán primero en tu próximo repaso; las fáciles, más adelante. También pueden aparecer en los juegos.</p><div class="actions"><button class="btn" data-act="d-again">Otra sesión</button><a class="btn ghost" href="#/juegos">Ir a jugar</a></div></div>';
+      return;
+    }
+    const e = st.items[st.i], g = st.graded[st.i + ":" + e.key];
+    const grades = st.mode === "tarjetas" ? [["again", "No la recordé"], ["hard", "Me costó"], ["good", "Bien"], ["easy", "Fácil"]] : [["easy", "Ya la conozco"], ["hard", "Necesito practicarla"], ["again", "Todavía no la recuerdo"]];
+    el.innerHTML = picker + '<div class="panel flashcard"><div class="meta"><span>' + (st.mode === "tarjetas" ? "Tarjeta " : "Palabra ") + (st.i + 1) + " de " + st.items.length + "</span><span>" + esc(CAT_LABEL(d, e.category)) + "</span></div>" + Bar(st.i + (g ? 1 : 0), st.items.length, "sage", "Avance de la sesión") +
+      '<p class="q-label" style="margin-top:16px">¿Qué significa?</p><p class="wword big" lang="yaq">' + esc(e.word) + "</p>" +
+      (e.audio ? '<button class="btn ghost small" data-act="play-audio" data-src="' + esc(e.audio.url) + '">' + I("speaker", 18) + "Escuchar</button>" : '<p class="small muted inl">' + I("speaker", 14) + "<span>Pronunciación pendiente.</span></p>") +
+      (st.reveal ? '<div class="reveal"><p class="wmean big">' + esc(e.meaning) + "</p>" + (e.variants.length ? '<p class="small muted">También: ' + e.variants.map(esc).join(", ") + "</p>" : "") + (e.context ? '<p class="small">' + esc(e.context) + "</p>" : "") + SourceLine(e.sources) +
+        '<p class="small" style="margin-top:6px">¿Qué tan bien la recordaste?</p><div class="grades">' + grades.map(([k, l]) => '<button class="btn ' + (k === "again" ? "ghost" : "") + '" data-act="d-grade" data-grade="' + k + '"' + (g === k ? ' aria-pressed="true"' : "") + ">" + l + "</button>").join("") + "</div>" + (g ? '<p class="small muted">Registrado: ' + esc((grades.find((x) => x[0] === g) || [0, g])[1]) + "</p>" : "") + "</div>"
+        : '<div class="actions"><button class="btn" data-act="d-reveal">Mostrar significado</button></div>') +
+      (st.mode === "estudiar" ? '<div class="actions nav2"><button class="btn ghost small" data-act="d-move" data-dir="-1"' + (st.i === 0 ? " disabled" : "") + '>Anterior</button><button class="btn ghost small" data-act="d-move" data-dir="1"' + (st.i >= st.items.length - 1 ? " disabled" : "") + ">Siguiente</button></div>" : "") +
+      '<a class="link" href="#/diccionario/palabra/' + esc(e.key) + '">Ver ficha completa</a></div>';
+    applyBars(el); const f = focusSel ? el.querySelector(focusSel) : null; if (f) f.focus();
+  }
+  async function studyGrade(grade) {
+    const st = S.study, e = st.items[st.i];
+    try { await api("POST", "/api/dictionary/entries/" + encodeURIComponent(e.key) + "/grade", { grade }); }
+    catch (err) { return alertBox(err.message); }
+    st.graded[st.i + ":" + e.key] = grade; st.tally[grade]++;
+    // En tarjetas, las que no se recordaron vuelven una vez más al final de la sesión.
+    if (st.mode === "tarjetas" && grade === "again" && !st.requeued[e.key]) { st.requeued[e.key] = true; st.items.push(e); }
+    if (st.i < st.items.length - 1) { st.i++; st.reveal = false; return renderStudy('[data-act="d-reveal"]'); }
+    if (st.mode === "tarjetas") { st.done = true; } 
+    renderStudy(st.done ? '[data-act="d-again"]' : '[data-act="d-move"][data-dir="-1"]');
+    if (st.mode === "estudiar" && st.i === st.items.length - 1) { const el = $("#dz .flashcard"); if (el) el.insertAdjacentHTML("beforeend", '<div class="banner">Llegaste al final de la lista.</div>'); }
+  }
+  function renderMine() {
+    const d = S.dict.data, el = $("#dz"); if (!el) return;
+    const F = [["estudiadas", "Estudiadas"], ["aprendidas", "Aprendidas"], ["pendientes", "Pendientes"], ["favoritas", "Favoritas"], ["repaso", "Necesitan repaso"]];
+    const list = d.entries.filter((e) => isMine(e, S.mine));
+    el.innerHTML = '<div class="seg chips-row" role="group" aria-label="Filtrar mis palabras">' + F.map(([k, l]) => '<button type="button" data-act="d-mine" data-f="' + k + '" aria-pressed="' + (S.mine === k) + '">' + l + ' <span class="muted">' + d.entries.filter((e) => isMine(e, k)).length + "</span></button>").join("") + "</div><p></p>" +
+      (S.mine === "repaso" && list.length ? '<a class="btn small" href="#/diccionario/tarjetas">' + I("repeat", 18) + "Repasar con tarjetas</a><p></p>" : "") +
+      (list.length ? '<div class="dgrid">' + list.map((e) => DictCard(e, d)).join("") + "</div>" : '<div class="panel pad"><p class="muted" style="margin:0">' + ({ estudiadas: "Aún no has estudiado palabras. Abre una ficha o usa el modo Estudiar.", aprendidas: "Aún no hay palabras aprendidas. Practica con tarjetas o márcalas desde su ficha.", favoritas: "Aún no tienes favoritas.", repaso: "Nada pendiente de repaso por ahora.", pendientes: "¡No tienes palabras pendientes!" }[S.mine]) + "</p></div>");
+  }
+
   /* ===================== Revisión lingüística (solo docentes o hablantes autorizados) ===================== */
   async function viewReview(status) {
     if (!["reviewer", "admin"].includes(S.me.account.role)) return setView('<div class="panel pad"><h1>Revisión</h1><p>Esta sección es solo para revisores autorizados (docentes o hablantes).</p><a class="btn" href="#/inicio">Ir al inicio</a></div>', "Revisión");
@@ -746,16 +884,26 @@
     if (a === "l-flip") { S.lesson.flip = !S.lesson.flip; return renderLesson('[data-act="l-flip"]'); }
     if (a === "l-next-card") { S.lesson.card = (S.lesson.card + 1) % S.lesson.data.entries.filter((x) => x.status !== "en_revision").length; S.lesson.flip = false; return renderLesson('[data-act="l-flip"]'); }
     if (a === "rv-save") return reviewSave(t.dataset.key);
+    if (a === "d-fav") return dictToggle(t.dataset.key, "favorite", t.getAttribute("aria-pressed") !== "true", t);
+    if (a === "d-learned") return dictToggle(t.dataset.key, "learned", t.getAttribute("aria-pressed") !== "true", t);
+    if (a === "d-cat") { S.dict.cat = t.dataset.cat; return renderExplore(); }
+    if (a === "d-reveal") { S.study.reveal = true; return renderStudy('[data-act="d-grade"]'); }
+    if (a === "d-grade") return studyGrade(t.dataset.grade);
+    if (a === "d-move") { S.study.i = Math.max(0, Math.min(S.study.items.length - 1, S.study.i + Number(t.dataset.dir))); S.study.reveal = false; return renderStudy('[data-act="d-reveal"]'); }
+    if (a === "d-again") return startStudy(S.study.mode, S.study.set, S.study.category);
+    if (a === "d-mine") { S.mine = t.dataset.f; return renderMine(); }
     if (a === "install" && installPrompt) { const p = installPrompt; installPrompt = null; p.prompt(); try { await p.userChoice; } catch (_) {} return viewSettings(); }
     if (a.startsWith("g-") || a.startsWith("a-")) return gameAction(a, t).catch((e) => { S.game.err = e.message; renderGame(); });
   });
   document.addEventListener("input", (ev) => {
+    if (ev.target.id === "d-q") { S.dict.q = ev.target.value; return renderExplore(true); }
     if (ev.target.id !== "gl-q" || !S.gloss) return;
     const q = ev.target.value.trim().toLocaleLowerCase("es"), list = $("#gl-list"); if (!list) return;
     const f = S.gloss.filter((e) => !q || e.word.toLocaleLowerCase("es").includes(q) || e.meaning.toLocaleLowerCase("es").includes(q) || e.variants.some((v) => v.includes(q)));
     list.innerHTML = f.length ? f.map((e) => WordCard(e, { compact: true })).join("") : '<p class="muted">Sin resultados.</p>';
   });
   document.addEventListener("change", (ev) => {
+    if (ev.target.id === "st-set") { const [set, cat] = ev.target.value.split(":"); return startStudy(S.study ? S.study.mode : "estudiar", set, cat); }
     if (ev.target.id === "season") { S.boardSeason = { mod: S.boardMod, id: ev.target.value }; viewBoard(S.boardMod).catch((e) => setView(ErrorBox(e, true))); }
   });
   document.addEventListener("submit", (ev) => {

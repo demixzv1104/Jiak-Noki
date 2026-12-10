@@ -51,7 +51,7 @@ const test = async (name, fn) => { try { await fn(); n++; console.log("  ok  " +
     await page.click('a[href="#/clasificacion"]'); await page.waitForSelector("#board-body .rows"); await page.goBack();
   });
   await test("no hay botones ni enlaces sin función (todo botón tiene acción, envía un formulario o es una opción)", async () => {
-    for (const hash of ["#/inicio", "#/aprender", "#/aprender/u1-alfabeto", "#/aprender/diccionario", "#/aprender/progreso", "#/perfil", "#/juegos", "#/clasificacion", "#/conocimiento", "#/ajustes", "#/informacion", "#/juegos/vocabulario"]) {
+    for (const hash of ["#/inicio", "#/aprender", "#/aprender/u1-alfabeto", "#/aprender/progreso", "#/diccionario", "#/diccionario/palabra/venado", "#/diccionario/estudiar", "#/diccionario/tarjetas", "#/diccionario/mis-palabras", "#/perfil", "#/juegos", "#/clasificacion", "#/conocimiento", "#/ajustes", "#/informacion", "#/juegos/vocabulario"]) {
       await page.goto(base + "/" + hash); await page.waitForSelector("#view h1"); await waitIdle();
       const dead = await page.$$eval("#app button, #app a", (els) => els.filter((e) => e.tagName === "A" ? !e.getAttribute("href") || e.getAttribute("href") === "#"
         : !(e.dataset.act || e.dataset.opt || e.dataset.card || e.dataset.board || e.dataset.set || e.dataset.av || e.type === "submit")).map((e) => e.outerHTML.slice(0, 80)));
@@ -165,9 +165,8 @@ const test = async (name, fn) => { try { await fn(); n++; console.log("  ok  " +
   await test("repaso, diccionario y progreso: la palabra fallada aparece; búsqueda funciona; errores frecuentes listados", async () => {
     await page.goto(base + "/#/aprender"); await page.waitForSelector('a[href="#/juegos/vocabulario/repaso"]');
     await page.click('a[href="#/juegos/vocabulario/repaso"]'); await page.waitForSelector('[data-act="g-start"]'); await page.click('[data-act="g-start"]'); await page.waitForSelector(".opt");
-    await page.goto(base + "/#/aprender/diccionario"); await page.waitForSelector("#gl-list .wcard");
-    const n = (await page.$$("#gl-list .wcard")).length; await page.fill("#gl-q", "azul"); await page.waitForFunction((x) => document.querySelectorAll("#gl-list .wcard").length < x, n);
-    assert.match(await page.textContent("#gl-list"), /toloko/); await shot("15-diccionario");
+    await page.goto(base + "/#/aprender/diccionario"); await page.waitForFunction(() => location.hash === "#/diccionario/mis-palabras"); await page.waitForSelector("#dz .dcard");
+    assert.match(await page.textContent("#dz"), /toloko/, "las palabras estudiadas en la lección aparecen en Mis palabras");
     await page.goto(base + "/#/aprender/progreso"); await page.waitForSelector("#lp .tiles");
     assert.match(await page.textContent("#lp"), /Errores frecuentes/); assert.match(await page.textContent("#lp"), /Completaste/);
     await shot("16-progreso-aprendizaje");
@@ -194,6 +193,70 @@ const test = async (name, fn) => { try { await fn(); n++; console.log("  ok  " +
     await page.waitForSelector(".rv-item .form-ok"); await shot("18-revision");
     assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM lexicon_reviews").get().n, 1);
     db.prepare("UPDATE users SET role='learner' WHERE email='tuzaki@example.com'").run();
+  });
+
+  console.log("Diccionario");
+  await test("explorar: categorías, buscador en Jiak noki y en español, tarjetas con estado personal y favorito", async () => {
+    await page.click('.nav a[data-k="diccionario"]'); await page.waitForSelector(".dcard");
+    const total = (await page.$$(".dcard")).length; assert.ok(total >= 80);
+    await page.click('[data-act="d-cat"][data-cat="animales"]'); await page.waitForFunction((t) => document.querySelectorAll(".dcard").length < t, total);
+    assert.match(await page.textContent("#dz h2"), /Animales/);
+    await page.click('[data-act="d-cat"][data-cat="todas"]');
+    await page.fill("#d-q", "venado"); await page.waitForFunction(() => document.querySelectorAll(".dcard").length === 1); assert.match(await page.textContent(".dcard"), /maaso/);
+    await page.fill("#d-q", "chuu’u"); await page.waitForFunction(() => document.querySelectorAll(".dcard").length === 1); assert.match(await page.textContent(".dcard"), /perro/);
+    await page.fill("#d-q", ""); await page.waitForFunction((t) => document.querySelectorAll(".dcard").length === t, total);
+    await shot("19-diccionario-explorar");
+    const fav = '[data-act="d-fav"][data-key="sol"]';
+    await page.click(fav); await page.waitForSelector(fav + '[aria-pressed="true"]');
+  });
+  await test("ficha: escritura, significado, fuente, validación y progreso personal por separado; marcar aprendida y favorita", async () => {
+    await page.click('.dlink[href="#/diccionario/palabra/venado"]'); await page.waitForSelector(".ficha");
+    const t = await page.textContent(".ficha");
+    for (const re of [/maaso/, /venado/, /Validación lingüística/, /Documentado/, /Fuente de referencia/, /INALI/, /Tu progreso/, /Sin ejemplo validado/, /Pronunciación pendiente/]) assert.match(t, re);
+    await page.click('[data-act="d-learned"]'); await page.waitForSelector(".form-ok"); assert.match(await page.textContent(".ficha"), /Aprendida \(marcada por ti\)/);
+    assert.match(await page.textContent(".ficha"), /Documentado/, "la validación no cambia");
+    await shot("20-ficha");
+    await page.goto(base + "/#/diccionario/palabra/padre"); await page.waitForSelector(".ficha");
+    assert.strictEqual(await page.$('[data-act="d-learned"]'), null, "una palabra no aprobada no se marca como aprendida"); assert.match(await page.textContent(".ficha"), /En revisión|Pendiente de validación/);
+  });
+  await test("estudiar: una por una, revelar, autoevaluar (3 opciones), avanzar y retroceder", async () => {
+    await page.goto(base + "/#/diccionario/estudiar"); await page.waitForSelector('[data-act="d-reveal"]');
+    await page.selectOption("#st-set", "category:colores"); await page.waitForFunction(() => /de 6/.test((document.querySelector(".flashcard .meta") || {}).textContent));
+    const w1 = await page.textContent(".flashcard .wword");
+    await page.click('[data-act="d-reveal"]'); await page.waitForSelector(".reveal");
+    assert.deepStrictEqual(await page.$$eval('[data-act="d-grade"]', (b) => b.map((x) => x.textContent)), ["Ya la conozco", "Necesito practicarla", "Todavía no la recuerdo"]);
+    await shot("21-estudiar");
+    await page.click('[data-act="d-grade"][data-grade="hard"]'); await page.waitForFunction((w) => (document.querySelector(".flashcard .wword") || {}).textContent !== w, w1);
+    await page.click('[data-act="d-move"][data-dir="-1"]'); await page.waitForFunction((w) => (document.querySelector(".flashcard .wword") || {}).textContent === w, w1);
+    await page.click('[data-act="d-move"][data-dir="1"]');
+    assert.ok(db.prepare("SELECT reviews FROM word_progress w JOIN content_items c ON c.id=w.content_id WHERE c.label=?").get(w1).reviews >= 1);
+  });
+  await test("tarjetas: mostrar significado, 4 calificaciones, las no recordadas vuelven al final y resumen de sesión", async () => {
+    await page.goto(base + "/#/diccionario/tarjetas"); await page.waitForSelector("#st-set");
+    await page.selectOption("#st-set", "category:numeros"); await page.waitForFunction(() => /de 3/.test((document.querySelector(".flashcard .meta") || {}).textContent));
+    const first = await page.textContent(".flashcard .wword");
+    await page.click('[data-act="d-reveal"]'); assert.strictEqual((await page.$$('[data-act="d-grade"]')).length, 4);
+    await shot("22-tarjeta");
+    await page.click('[data-act="d-grade"][data-grade="again"]'); await page.waitForFunction(() => /de 4/.test((document.querySelector(".flashcard .meta") || {}).textContent));
+    for (let i = 0; i < 3; i++) { await page.click('[data-act="d-reveal"]'); await page.click('[data-act="d-grade"][data-grade="good"]'); if (i < 2) await page.waitForSelector('[data-act="d-reveal"]'); }
+    await page.waitForSelector('[data-act="d-again"]'); assert.match(await page.textContent("#dz"), /Sesión terminada/);
+    assert.ok(first);
+    await shot("23-fin-sesion");
+  });
+  await test("mis palabras: filtros estudiadas, aprendidas, pendientes, favoritas y repaso; la favorita aparece", async () => {
+    await page.goto(base + "/#/diccionario/mis-palabras"); await page.waitForSelector('[data-act="d-mine"]');
+    for (const f of ["aprendidas", "pendientes", "repaso", "favoritas"]) { await page.click('[data-act="d-mine"][data-f="' + f + '"]'); await page.waitForSelector('[data-act="d-mine"][data-f="' + f + '"][aria-pressed="true"]'); }
+    assert.match(await page.textContent("#dz"), /taa'a/);
+    await shot("24-mis-palabras");
+  });
+  await test("del juego a la ficha: tras responder aparece «Ver ficha en el diccionario» y abre la palabra", async () => {
+    await page.goto(base + "/#/juegos/vocabulario"); await page.waitForSelector('[data-act="g-start"]'); await page.click('[data-act="g-start"]'); await page.waitForSelector(".opt");
+    await page.click(".opt >> nth=0"); await page.waitForSelector('.explain a[href^="#/diccionario/palabra/"]');
+    await page.click('.explain a[href^="#/diccionario/palabra/"]'); await page.waitForSelector(".ficha");
+  });
+  await test("perfil: progreso del diccionario separado de la validación", async () => {
+    await page.goto(base + "/#/perfil"); await page.waitForSelector("#pf-learn h3");
+    const t = await page.textContent("#pf-learn"); assert.match(t, /Diccionario/); assert.match(t, /Favoritas/); assert.match(t, /no significa que la palabra esté validada/);
   });
 
   console.log("Clasificación, perfil y ajustes");
@@ -236,14 +299,14 @@ const test = async (name, fn) => { try { await fn(); n++; console.log("  ok  " +
   for (const [name, vp] of [["movil", { width: 390, height: 844 }], ["tableta", { width: 820, height: 1180 }]]) {
     await test(name + ": sin desplazamiento horizontal en las vistas principales", async () => {
       await page.setViewportSize(vp);
-      for (const hash of ["#/inicio", "#/aprender", "#/aprender/u2-colores", "#/juegos", "#/clasificacion", "#/perfil", "#/juegos/memorama", "#/ajustes"]) {
+      for (const hash of ["#/inicio", "#/aprender", "#/diccionario", "#/diccionario/palabra/venado", "#/diccionario/tarjetas", "#/aprender/u2-colores", "#/juegos", "#/clasificacion", "#/perfil", "#/juegos/memorama", "#/ajustes"]) {
         await page.goto(base + "/" + hash); await page.waitForSelector("#view h1"); await waitIdle();
         if (hash === "#/juegos/memorama") { await page.click('[data-act="g-start"]'); await page.waitForSelector(".cards"); }
         if (hash === "#/aprender/u2-colores") { await page.click('[data-act="l-step"][data-step="1"]'); await page.click('[data-act="l-step"][data-step="2"]'); await page.waitForSelector(".wcard"); }
         const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); assert.ok(over <= 1, hash + " desborda " + over + "px");
         const small = await page.$$eval("#app button:not(.card), #app a.btn, .nav a", (els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 38; }).map((e) => e.textContent.trim().slice(0, 20)));
         assert.deepStrictEqual(small, [], hash + " objetivos táctiles < 38px");
-        if (["#/inicio", "#/aprender", "#/juegos/memorama", "#/clasificacion"].includes(hash)) await shot("07-" + name + "-" + hash.replace(/[#/]/g, "_"));
+        if (["#/inicio", "#/aprender", "#/diccionario", "#/diccionario/palabra/venado", "#/juegos/memorama", "#/clasificacion"].includes(hash)) await shot("07-" + name + "-" + hash.replace(/[#/]/g, "_"));
       }
     });
   }

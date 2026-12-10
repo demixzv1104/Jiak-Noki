@@ -42,6 +42,13 @@ const MIGRATIONS = [
         reviewer_id INTEGER REFERENCES users(id) ON DELETE SET NULL, from_status TEXT, to_status TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL);
       CREATE TRIGGER IF NOT EXISTS lexicon_reviews_append_only BEFORE UPDATE ON lexicon_reviews
         BEGIN SELECT RAISE(ABORT, 'lexicon_reviews es de solo inserción'); END;`);
+  },
+  (db) => {   // v4: diccionario (favoritos y autoevaluación personal; NO es validación lingüística)
+    const add = (c, d) => { if (!hasCol(db, "word_progress", c)) db.exec("ALTER TABLE word_progress ADD COLUMN " + c + " " + d); };
+    add("favorite", "INTEGER NOT NULL DEFAULT 0");
+    add("self_learned_at", "TEXT");
+    add("last_grade", "TEXT");
+    add("reviews", "INTEGER NOT NULL DEFAULT 0");
   }
 ];
 
