@@ -1,0 +1,18 @@
+{
+  "name": "jiak-noki",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plataforma educativa individual para aprender la lengua yaqui (Jiak Noki) y conocer su cultura. Prototipo académico con contenido de demostración.",
+  "engines": {
+    "node": ">=22.13.0 <25"
+  },
+  "scripts": {
+    "start": "node --no-warnings server/index.js",
+    "test": "node tests/progress-engine.test.js && node --no-warnings tests/backend.test.js",
+    "test:e2e": "node --no-warnings tests/e2e.test.js",
+    "close-season": "node --no-warnings server/cli.js close-season"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

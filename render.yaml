@@ -1,0 +1,20 @@
+# Despliegue en Render (plan gratuito). Ver docs/PUBLICAR.md.
+# Aviso: en el plan gratuito el disco no es permanente; la base de datos se borra al dormirse o reiniciarse el servicio.
+services:
+  - type: web
+    name: jiak-noki
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JN_TRUST_PROXY
+        value: "1"
+      - key: JN_DEMO_EMAIL
+        value: demo@jiaknoki.app
+      - key: JN_DEMO_PASSWORD
+        sync: false

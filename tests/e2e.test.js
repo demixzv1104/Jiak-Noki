@@ -1,0 +1,199 @@
+/* Prueba de punta a punta en Chromium (Playwright preinstalado). Ejecutar: node --no-warnings tests/e2e.test.js [carpeta_capturas] */
+"use strict";
+const { chromium } = require("playwright");
+const fs = require("fs"), os = require("os"), path = require("path"), assert = require("assert");
+const { openDb } = require("../server/db.js"), { createApp } = require("../server/app.js");
+const SHOTS = process.argv[2] || null;
+let n = 0, failed = 0;
+const test = async (name, fn) => { try { await fn(); n++; console.log("  ok  " + name); } catch (e) { failed++; console.log("FALLA " + name + "\n      " + String(e.message).split("\n").slice(0, 4).join("\n      ")); } };
+
+(async () => {
+  const dbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "jn-e2e-")), "e2e.db");
+  let db = openDb(dbFile), server = createApp(db, { secureCookies: false });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  let base = "http://127.0.0.1:" + server.address().port;
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const problems = [];
+  // Única excepción: el entorno de pruebas no tiene internet y las fuentes de Google fallan con ERR_TUNNEL_CONNECTION_FAILED.
+  page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/fonts\.(googleapis|gstatic)|ERR_TUNNEL_CONNECTION_FAILED/.test(m.text())) problems.push(m.type() + ": " + m.text()); });
+  page.on("pageerror", (e) => problems.push("pageerror: " + e.message));
+  page.on("requestfailed", (r) => { if (!/fonts\.(googleapis|gstatic)/.test(r.url())) problems.push("requestfailed: " + r.url()); });
+  const shot = async (name, p) => { if (SHOTS) await (p || page).screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: true }); };
+  const waitIdle = () => page.waitForFunction(() => !document.querySelector('.state[role="status"]'), null, { timeout: 8000 });
+
+  console.log("Acceso");
+  await test("sin sesión se muestra el inicio de sesión; registro con avatar", async () => {
+    await page.goto(base + "/#/inicio"); await page.waitForSelector("#auth-form");
+    await page.click('a[href="#/acceso/registro"]'); await page.waitForSelector("#f-name");
+    await page.fill("#f-name", "Tuzaki"); await page.fill("#f-email", "tuzaki@example.com"); await page.fill("#f-pw", "corta");
+    await page.click('[data-av="sol"]'); await page.click('button[type="submit"]');
+    await page.waitForSelector(".form-error"); assert.match(await page.textContent(".form-error"), /10 y 128/);
+    await page.fill("#f-pw", "contraseña-segura-1"); await page.click('button[type="submit"]');
+    await page.waitForSelector(".hud"); await waitIdle();
+    assert.strictEqual(await page.textContent(".greet h1"), "Jaisiuwa");
+    await shot("01-inicio-escritorio");
+  });
+
+  console.log("Navegación y HUD");
+  await test("todas las secciones del menú abren su vista", async () => {
+    for (const [k, h] of [["perfil", "Perfil"], ["juegos", "Juegos"], ["clasificacion", "Clasificación"], ["conocimiento", "Conocimiento"], ["ajustes", "Ajustes"], ["informacion", "Información"], ["inicio", "Jaisiuwa"]]) {
+      await page.click('.nav a[data-k="' + k + '"]'); await page.waitForFunction((t) => document.querySelector("#view h1") && document.querySelector("#view h1").textContent === t, h);
+      assert.strictEqual(await page.getAttribute('.nav a[data-k="' + k + '"]', "aria-current"), "page");
+    }
+  });
+  await test("HUD: Comenzar, Ver más, juegos destacados, notificaciones y ver clasificación funcionan", async () => {
+    await page.click('.hero a.btn'); await page.waitForFunction(() => location.hash === "#/juegos"); await page.goBack(); await page.waitForSelector(".hud");
+    await page.click('[data-act="notif"]'); assert.strictEqual(await page.isVisible("#notif-pop"), true);
+    await page.keyboard.press("Escape"); assert.strictEqual(await page.isVisible("#notif-pop"), false);
+    await page.click('.game-tile[href="#/juegos/memorama"]'); await page.waitForSelector('[data-act="g-start"]'); await page.goBack(); await page.waitForSelector(".hud"); await waitIdle();
+    await page.click('a[href="#/clasificacion"]'); await page.waitForSelector("#board-body .rows"); await page.goBack();
+  });
+  await test("no hay botones ni enlaces sin función (todo botón tiene acción, envía un formulario o es una opción)", async () => {
+    for (const hash of ["#/inicio", "#/perfil", "#/juegos", "#/clasificacion", "#/conocimiento", "#/ajustes", "#/informacion", "#/juegos/vocabulario"]) {
+      await page.goto(base + "/" + hash); await page.waitForSelector("#view h1"); await waitIdle();
+      const dead = await page.$$eval("#app button, #app a", (els) => els.filter((e) => e.tagName === "A" ? !e.getAttribute("href") || e.getAttribute("href") === "#"
+        : !(e.dataset.act || e.dataset.opt || e.dataset.card || e.dataset.board || e.dataset.set || e.dataset.av || e.type === "submit")).map((e) => e.outerHTML.slice(0, 80)));
+      assert.deepStrictEqual(dead, [], hash);
+    }
+  });
+
+  console.log("Modalidades (completas, con registro en el servidor)");
+  async function startGame(mod) {
+    await page.goto(base + "/#/juegos/" + mod); await page.waitForSelector('[data-act="g-rules"]');
+    await page.click('[data-act="g-rules"]'); await page.waitForSelector("ol.steps"); await page.click('[data-act="g-start"]');
+  }
+  async function playChoice(mod) {
+    await startGame(mod);
+    for (let i = 0; i < 8; i++) {
+      await page.waitForSelector(".opt");
+      if (mod === "auditivo") { await page.click('[data-act="a-play"]'); await page.waitForSelector('[data-act="a-play"]:has-text("Repetir")'); await page.click('[data-act="a-tr"]'); await page.waitForSelector(".transcript"); }
+      if (i === 1) await page.keyboard.press("2"); else await page.click(".opt >> nth=0");
+      await page.waitForSelector('[data-act="g-next"]'); const label = await page.textContent('[data-act="g-next"]');
+      if (i === 0) await shot("02-" + mod + "-retroalimentacion");
+      await page.click('[data-act="g-next"]'); if (/resultados/i.test(label)) break;
+    }
+    await page.waitForSelector(".big-score"); await shot("03-" + mod + "-resultados");
+    const txt = await page.textContent(".game .panel"); assert.match(txt, /Rating/); assert.match(txt, /XP ganada/);
+  }
+  for (const mod of ["vocabulario", "auditivo", "expresiones"]) await test(mod + ": introducción → instrucciones → ronda → resultados", () => playChoice(mod));
+  await test("escritura: valida, da pista y llega a resultados", async () => {
+    await startGame("escritura"); await page.waitForSelector("#w-in");
+    await page.click('#w-form button[type="submit"]'); await page.waitForSelector(".form-error");
+    for (let i = 0; i < 6; i++) {
+      await page.fill("#w-in", i === 0 ? "agua" : "respuesta"); await page.click('#w-form button[type="submit"]'); await page.waitForSelector('[data-act="g-next"]');
+      if (i === 1) { assert.match(await page.textContent(".fb"), /Respuesta esperada/); await shot("02-escritura-retroalimentacion"); }
+      await page.click('[data-act="g-next"]');
+    }
+    await page.waitForSelector(".big-score"); await shot("03-escritura-resultados");
+  });
+  await test("memorama: voltear tarjetas, contar intentos y ver resultados", async () => {
+    await startGame("memorama"); await page.waitForSelector(".cards");
+    const rid = await page.evaluate(() => null);
+    const roundId = db.prepare("SELECT id FROM rounds WHERE modality_id='memorama' AND status='in_progress'").get().id;
+    const pos = {}; db.prepare("SELECT position, correct_content_id k FROM round_challenges WHERE round_id=?").all(roundId).forEach((r) => (pos[r.k] = (pos[r.k] || []).concat(r.position)));
+    const groups = Object.values(pos);
+    await page.click('[data-card="' + groups[0][0] + '"]'); await page.waitForSelector('[data-card="' + groups[0][0] + '"].open');
+    await page.click('[data-card="' + groups[1][0] + '"]'); await page.waitForSelector(".card.miss"); await shot("02-memorama-error");
+    await page.waitForFunction(() => !document.querySelector(".card.miss"), null, { timeout: 4000 });
+    for (const [a, b] of groups) { await page.click('[data-card="' + a + '"]'); await page.waitForSelector('[data-card="' + a + '"].open'); await page.click('[data-card="' + b + '"]'); await page.waitForSelector('[data-card="' + b + '"].matched'); }
+    assert.match(await page.textContent(".meta"), /Intentos: 7 de 18/);
+    await page.click('[data-act="g-finish"]'); await page.waitForSelector(".big-score"); assert.match(await page.textContent(".game .panel"), /Intentos usados: 7 de 18/); await shot("03-memorama-resultados");
+    assert.ok(rid === null);
+  });
+  await test("cada modalidad quedó con su propio rating y la XP subió de nivel", async () => {
+    const r = db.prepare("SELECT modality_id m, rounds FROM ratings ORDER BY 1").all(); assert.deepStrictEqual(r.map((x) => x.m), ["auditivo", "escritura", "expresiones", "memorama", "vocabulario"]);
+    assert.ok(r.every((x) => x.rounds === 1));
+    await page.goto(base + "/#/perfil"); await page.waitForSelector("#pf-hist table"); assert.match(await page.textContent(".userbar, .tiles") || "", /./);
+    const lvl = db.prepare("SELECT level, total_xp FROM xp_accounts").get(); assert.ok(lvl.level >= 2, "nivel " + lvl.level); await shot("04-perfil");
+  });
+  await test("ronda a medias: se puede reanudar; abandonar no cambia rating ni XP", async () => {
+    const before = JSON.stringify(db.prepare("SELECT * FROM ratings").all()) + JSON.stringify(db.prepare("SELECT total_xp FROM xp_accounts").all());
+    await startGame("vocabulario"); await page.waitForSelector(".opt"); await page.click(".opt >> nth=0"); await page.waitForSelector('[data-act="g-next"]');
+    await page.reload(); await page.waitForSelector('[data-act="g-resume"]'); await page.click('[data-act="g-resume"]');
+    await page.waitForSelector(".meta"); assert.match(await page.textContent(".meta"), /Pregunta 2 de 8/);
+    await page.reload(); await page.waitForSelector('[data-act="g-resume"]'); await page.click('[data-act="g-start"]'); await page.waitForSelector(".opt");
+    assert.strictEqual(JSON.stringify(db.prepare("SELECT * FROM ratings").all()) + JSON.stringify(db.prepare("SELECT total_xp FROM xp_accounts").all()), before);
+  });
+
+  console.log("Clasificación, perfil y ajustes");
+  await test("clasificación: selector de modalidad, filas demo marcadas, posición propia, estadísticas y evolución", async () => {
+    await page.goto(base + "/#/clasificacion/memorama"); await page.waitForSelector("#board-body .rows");
+    assert.strictEqual(await page.getAttribute('[data-board="memorama"]', "aria-selected"), "true");
+    assert.ok((await page.$$(".row.demo")).length >= 1); assert.ok(await page.$(".row.me"));
+    assert.match(await page.textContent("#board-body"), /Victorias/); assert.match(await page.textContent("#board-body"), /Historial de temporadas/);
+    await page.click('[data-board="vocabulario"]'); await page.waitForFunction(() => location.hash === "#/clasificacion/vocabulario"); await page.waitForSelector("#board-body .rows");
+    await shot("05-clasificacion");
+  });
+  await test("perfil: cambiar nombre y avatar se guarda; nombre inválido muestra error", async () => {
+    await page.goto(base + "/#/perfil"); await page.waitForSelector("#pf");
+    await page.fill("#pf-name", "<b>"); await page.click('#pf button[type="submit"]'); await page.waitForSelector("#pf-err .form-error");
+    await page.fill("#pf-name", "Tuzaki Dos"); await page.click('#pf [data-av="luna"]'); await page.click('#pf button[type="submit"]'); await page.waitForSelector(".form-ok");
+    assert.strictEqual(db.prepare("SELECT display_name d, avatar_key a FROM profiles").get().a, "luna");
+  });
+  await test("ajustes: tema oscuro y texto grande se aplican y se recuerdan", async () => {
+    await page.goto(base + "/#/ajustes"); await page.waitForSelector('[data-set="theme"]');
+    await page.click('[data-set="theme"][data-v="dark"]'); await page.click('[data-set="text"][data-v="large"]');
+    assert.strictEqual(await page.getAttribute("html", "data-theme"), "dark"); await page.reload(); await page.waitForSelector("#view h1");
+    assert.strictEqual(await page.getAttribute("html", "data-text"), "large");
+    await page.goto(base + "/#/inicio"); await page.waitForSelector(".hud"); await waitIdle(); await shot("06-inicio-oscuro");
+    await page.goto(base + "/#/ajustes"); await page.click('[data-set="theme"][data-v="system"]'); await page.click('[data-set="text"][data-v="normal"]');
+  });
+
+  console.log("Persistencia");
+  await test("cerrar sesión, reiniciar el servidor e iniciar sesión conserva el progreso", async () => {
+    const before = JSON.stringify(db.prepare("SELECT modality_id, rating, rounds FROM ratings ORDER BY 1").all()) + db.prepare("SELECT total_xp FROM xp_accounts").get().total_xp;
+    await page.goto(base + "/#/ajustes"); await page.click('[data-act="logout"]'); await page.waitForSelector("#auth-form");
+    server.closeAllConnections(); await new Promise((r) => server.close(r)); db.close();
+    db = openDb(dbFile); server = createApp(db, { secureCookies: false }); await new Promise((r) => server.listen(0, "127.0.0.1", r)); base = "http://127.0.0.1:" + server.address().port;
+    await page.goto(base + "/#/inicio"); await page.waitForSelector("#auth-form");
+    await page.fill("#f-email", "tuzaki@example.com"); await page.fill("#f-pw", "contraseña-segura-1"); await page.click('button[type="submit"]'); await page.waitForSelector(".hud");
+    const after = JSON.stringify(db.prepare("SELECT modality_id, rating, rounds FROM ratings ORDER BY 1").all()) + db.prepare("SELECT total_xp FROM xp_accounts").get().total_xp;
+    assert.strictEqual(after, before); assert.match(await page.textContent(".xp"), new RegExp(db.prepare("SELECT total_xp FROM xp_accounts").get().total_xp.toLocaleString("es-MX")));
+  });
+
+  console.log("Responsividad y accesibilidad");
+  for (const [name, vp] of [["movil", { width: 390, height: 844 }], ["tableta", { width: 820, height: 1180 }]]) {
+    await test(name + ": sin desplazamiento horizontal en las vistas principales", async () => {
+      await page.setViewportSize(vp);
+      for (const hash of ["#/inicio", "#/juegos", "#/clasificacion", "#/perfil", "#/juegos/memorama", "#/ajustes"]) {
+        await page.goto(base + "/" + hash); await page.waitForSelector("#view h1"); await waitIdle();
+        if (hash === "#/juegos/memorama") { await page.click('[data-act="g-start"]'); await page.waitForSelector(".cards"); }
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); assert.ok(over <= 1, hash + " desborda " + over + "px");
+        const small = await page.$$eval("#app button:not(.card), #app a.btn, .nav a", (els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 38; }).map((e) => e.textContent.trim().slice(0, 20)));
+        assert.deepStrictEqual(small, [], hash + " objetivos táctiles < 38px");
+        if (["#/inicio", "#/juegos/memorama", "#/clasificacion"].includes(hash)) await shot("07-" + name + "-" + hash.replace(/[#/]/g, "_"));
+      }
+    });
+  }
+  await test("teclado: se puede responder el quiz y navegar con Tab", async () => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await startGame("expresiones"); await page.waitForSelector(".opt"); await page.keyboard.press("1"); await page.waitForSelector('[data-act="g-next"]');
+    const focused = await page.evaluate(() => document.activeElement && document.activeElement.dataset.act); assert.strictEqual(focused, "g-next");
+    await page.keyboard.press("Enter"); await page.waitForSelector(".opt:not([disabled])");
+  });
+  console.log("App instalable");
+  await test("service worker activo, manifiesto enlazado y sección de instalación en Ajustes", async () => {
+    await page.goto(base + "/#/ajustes"); await page.waitForSelector("#view h1");
+    const swOk = await page.evaluate(async () => { const r = await navigator.serviceWorker.ready; return !!r.active; }); assert.ok(swOk);
+    assert.strictEqual(await page.getAttribute('link[rel="manifest"]', "href"), "/manifest.webmanifest");
+    assert.match(await page.textContent("#view"), /Instalar como app/);
+  });
+  await test("sin conexión: la app abre desde caché y avisa que no hay conexión (sin pantalla en blanco)", async () => {
+    await page.reload(); await page.waitForSelector("#view h1");
+    assert.ok(await page.evaluate(() => !!navigator.serviceWorker.controller), "la página debe estar controlada por el service worker");
+    await ctx.setOffline(true);
+    const before = problems.length;
+    await page.reload(); await page.waitForSelector(".state.error, #view h1", { timeout: 8000 });
+    assert.match(await page.textContent("#app"), /conexión/i);
+    await ctx.setOffline(false);
+    problems.splice(before);   // los fallos de red provocados a propósito no cuentan como errores
+    await page.reload(); await page.waitForSelector("#view h1");
+  });
+  await test("sin errores en consola (incluye violaciones de CSP)", async () => { assert.deepStrictEqual(problems, [], problems.join("\n")); });
+
+  await browser.close(); server.closeAllConnections(); server.close(); db.close();
+  console.log("\n" + n + " pruebas correctas, " + failed + " fallidas");
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
