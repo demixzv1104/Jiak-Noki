@@ -50,7 +50,11 @@
     group: '<circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c.5-4 3-6 7-6s6.5 2 7 6M17 14c3 0 4.5 2 5 5"/>',
     flame: '<path d="M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-3 2-4 2-6 2 1 3 2 3-4z"/>',
     lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
-    out: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>'
+    out: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
+    cap: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5M22 9v6"/>',
+    leaf: '<path d="M5 19c0-9 6-14 15-14 0 9-5 15-14 15"/><path d="M5 19l8-8"/>',
+    speaker: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/>',
+    check: '<path d="M5 12l5 5 9-10"/>', shield: '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>'
   };
   const I = (name, s) => '<svg width="' + (s || 22) + '" height="' + (s || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[name] || "") + "</svg>";
   // Emblema: diseño gráfico propio del proyecto (provisional). No es un símbolo tradicional.
@@ -76,7 +80,9 @@
     venado: AV.venado, cerro: AV.cerro, camino: '<path d="M8 21l2-18M16 21l-2-18M12 6v2M12 11v2M12 16v2"/>', fuego: '<path d="M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-3 2-4 2-6 2 1 3 2 3-4z"/>',
     "maíz": '<path d="M12 3c3 2 4 6 4 10s-2 8-4 8-4-4-4-8 1-8 4-10z"/><path d="M10 8h4M9.5 12h5M10 16h4"/>', "río": AV.rio,
     viento: '<path d="M3 9h12a3 3 0 10-3-3M3 15h16a3 3 0 11-3 3"/>', nube: '<path d="M7 18h10a4 4 0 000-8 6 6 0 00-11-1 4 4 0 001 9z"/>',
-    familia: ICON.group, noche: '<path d="M16 3a9 9 0 100 18 7 7 0 010-18z"/><path d="M19 4v2M18 5h2"/>'
+    familia: ICON.group, estrella: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    flor: '<circle cx="12" cy="9" r="2.5"/><path d="M12 6.5a2.5 2.5 0 015 0 2.5 2.5 0 01-2 4.5 2.5 2.5 0 01-3 3.5 2.5 2.5 0 01-3-3.5 2.5 2.5 0 01-2-4.5 2.5 2.5 0 015 0M12 13v8M12 18c-2 0-4-1-5-3"/>',
+    piedra: '<path d="M4 17l3-7 5-3 6 2 2 8z"/>', noche: '<path d="M16 3a9 9 0 100 18 7 7 0 010-18z"/><path d="M19 4v2M18 5h2"/>'
   };
   const Pic = (meaning) => (PIC[meaning] ? '<span class="pic" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + PIC[meaning] + "</svg></span>" : "");
 
@@ -94,7 +100,35 @@
       rules: ["Verás una palabra y escribirás su significado.", "Las mayúsculas y los espacios extra no cuentan; los acentos sí.", "Recibirás una pista sobre el error. La ronda tiene 6 palabras."] }
   };
   const MOD_IDS = Object.keys(MODS);
-  const DEMO_TEXT = "Contenido de demostración: las palabras, expresiones y clips son marcadores y no son lengua yaqui verificada.";
+  const DEMO_TEXT = "El vocabulario proviene de fuentes documentadas (Diccionario UNISON 2016 y norma del INALI) y aún falta su validación por hablantes. Los clips del duelo auditivo son tonos de prueba: todavía no hay grabaciones autorizadas.";
+  const STATUS = { verificado_documental: ["Documentado", "Respaldado por una fuente; falta validación de hablante"], validado_hablante: ["Validado por hablante", "Revisado y aprobado por un hablante o docente"],
+    pendiente_hablante: ["Pendiente de validación", "Sin respaldo documental; pendiente de revisión por hablante"], en_revision: ["En revisión", "Hay diferencias entre fuentes; no se evalúa todavía"], no_aprobado: ["No aprobado", "Retirado por un revisor"] };
+  const StatusBadge = (st) => '<span class="badge st-' + esc(st) + '" title="' + esc((STATUS[st] || [])[1] || "") + '">' + esc((STATUS[st] || [st])[0]) + "</span>";
+  const SRC_SHORT = { "dicc-unison-2016": "Diccionario yaqui de bolsillo (UNISON, 2016)", "inali-norma": "Norma de escritura Jiak noki (INALI)", "sep-programa-yaqui": "Programa de Lengua Yaqui (SEP)" };
+  // Agrupa las referencias por fuente: «Diccionario …: (J–E) p. 108; (E–J) p. 134».
+  const SourceLine = (sources) => {
+    if (!sources || !sources.length) return "";
+    const by = new Map(); sources.forEach((x) => { if (!by.has(x.source)) by.set(x.source, []); by.get(x.source).push(String(x.ref).replace(/ \(aprox\., confirmar\)/, "")); });
+    const approx = sources.some((x) => /aprox/.test(x.ref));
+    return '<p class="src">Fuente: ' + Array.from(by).map(([k, refs]) => esc(SRC_SHORT[k] || k) + ": " + refs.map(esc).join("; ")).join(" · ") + (approx ? " (páginas aproximadas, por confirmar)" : "") + "</p>";
+  };
+  const LexNote = () => '<div class="demo-note lex" role="note">' + I("book", 18) + "<span><b>Contenido documentado.</b> Palabras tomadas de fuentes publicadas; aún falta la validación por hablantes y no hay audios de pronunciación.</span></div>";
+  const AudioNote = () => '<div class="demo-note" role="note">' + I("info", 18) + "<span><b>Aún no hay grabaciones autorizadas.</b> Este juego usa tonos de prueba para mostrar cómo funcionará; no son pronunciaciones en Jiak noki.</span></div>";
+  const RoundNote = (g) => (g.round ? (g.round.content === "lexico" ? LexNote() : g.mod === "auditivo" ? AudioNote() : DemoNote()) : g.mod === "auditivo" ? AudioNote() : LexNote());
+  const ROMAN = ["I", "II", "III", "IV", "V"];
+  // Tarjeta de vocabulario: palabra, variantes, significado, contexto, estado, audio (o aviso) y fuente.
+  function WordCard(e, opts) {
+    opts = opts || {};
+    const prog = e.progress ? (e.progress.learned ? '<span class="badge ok">Aprendida</span>' : e.progress.correct + e.progress.wrong > 0 ? '<span class="badge">En práctica</span>' : "") : "";
+    return '<article class="wcard' + (e.status === "en_revision" ? " rev" : "") + '"><div class="wtop">' + (e.image && PIC[e.image] ? Pic(e.image) : "") + '<div class="wmain"><p class="wword" lang="yaq">' + esc(e.word) + "</p>" +
+      (e.variants && e.variants.length ? '<p class="small muted">También registrada: <span lang="yaq">' + e.variants.map(esc).join(", ") + "</span></p>" : "") +
+      '<p class="wmean">' + esc(e.meaning) + "</p></div></div>" +
+      '<div class="wmeta">' + StatusBadge(e.status) + (e.pos ? '<span class="badge">' + esc(e.pos) + "</span>" : "") + prog + "</div>" +
+      (e.context ? '<p class="small">' + esc(e.context) + "</p>" : "") + (e.notes ? '<p class="small note-l">' + esc(e.notes) + "</p>" : "") +
+      (opts.compact ? "" : (e.example ? '<p class="small"><b>Ejemplo:</b> <span lang="yaq">' + esc(e.example.text) + "</span> — " + esc(e.example.translation) + "</p>" : '<p class="small muted">Sin ejemplo validado todavía.</p>')) +
+      (e.audio ? '<button class="btn small ghost" data-act="play-audio" data-src="' + esc(e.audio.url) + '">' + I("speaker", 18) + "Escuchar</button>" : '<p class="small muted inl">' + I("speaker", 14) + "<span>Pronunciación pendiente: aún no hay una grabación autorizada.</span></p>") +
+      SourceLine(e.sources) + "</article>";
+  }
   const DemoNote = (extra) => '<div class="demo-note" role="note">' + I("info", 18) + "<span><b>Contenido de demostración.</b> " + esc(extra || "Las palabras, expresiones y clips son marcadores; no son lengua yaqui verificada.") + "</span></div>";
   const band = (r) => (r < 1000 ? "Básica" : r < 1200 ? "Media" : "Alta");
 
@@ -112,10 +146,10 @@
   const loadSession = async () => { S.me = (await api("GET", "/api/session")).me; return S.me; };
 
   /* ===================== Navegación ===================== */
-  const NAV = [["inicio", "Inicio", "home"], ["perfil", "Perfil", "user"], ["juegos", "Juegos", "games"], ["clasificacion", "Clasificación", "trophy"],
-    ["conocimiento", "Conocimiento", "book"], ["ajustes", "Ajustes", "gear"], ["informacion", "Información", "info"]];
+  const NAV = [["inicio", "Inicio", "home"], ["aprender", "Aprender", "cap"], ["perfil", "Perfil", "user"], ["juegos", "Juegos", "games"], ["clasificacion", "Clasificación", "trophy"],
+    ["conocimiento", "Conocimiento", "leaf"], ["ajustes", "Ajustes", "gear"], ["informacion", "Información", "info"]];
   const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
-  const parseRoute = () => { const p = (location.hash || "#/inicio").replace(/^#\/?/, "").split("/").filter(Boolean); return { name: p[0] || "inicio", arg: p[1] }; };
+  const parseRoute = () => { const p = (location.hash || "#/inicio").replace(/^#\/?/, "").split("/").filter(Boolean); return { name: p[0] || "inicio", arg: p[1], arg2: p[2] }; };
 
   function shell(active) {
     if ($("#view") && $(".shell")) {
@@ -123,8 +157,8 @@
       return;
     }
     $("#app").innerHTML = '<div class="shell"><aside class="sidebar"><a class="logo" href="#/inicio" aria-label="Jiak Noki, ir a inicio">' + Emblem(80) + "<b>Jiak <br>Noki</b></a>" +
-      '<nav class="nav" aria-label="Secciones">' + NAV.map(([k, l, ic]) => '<a href="#/' + k + '" data-k="' + k + '"' + (k === active ? ' aria-current="page"' : "") + ">" + I(ic) + "<span>" + l + "</span></a>").join("") + "</nav>" +
-      '<p class="side-foot">Prototipo académico · contenido de demostración</p></aside><main class="main">' + Landscape() + '<div class="view" id="view" tabindex="-1"></div></main></div>';
+      '<nav class="nav" aria-label="Secciones">' + NAV.concat(S.me && ["reviewer", "admin"].includes(S.me.account.role) ? [["revision", "Revisión", "shield"]] : []).map(([k, l, ic]) => '<a href="#/' + k + '" data-k="' + k + '"' + (k === active ? ' aria-current="page"' : "") + ">" + I(ic) + "<span>" + l + "</span></a>").join("") + "</nav>" +
+      '<p class="side-foot">Prototipo académico · vocabulario documentado, pendiente de validación por hablantes</p></aside><main class="main">' + Landscape() + '<div class="view" id="view" tabindex="-1"></div></main></div>';
   }
   function setView(html, title) {
     const v = $("#view"); v.innerHTML = html; applyBars(v);
@@ -145,12 +179,12 @@
     }
     if (!S.me) return renderAuth(r.arg === "registro" ? "register" : "login");
     if (r.name === "acceso") return go("#/inicio");
-    const views = { inicio: viewHome, perfil: viewProfile, juegos: r.arg ? viewGame : viewGames, clasificacion: viewBoard, conocimiento: viewKnowledge, ajustes: viewSettings, informacion: viewInfo };
+    const views = { inicio: viewHome, aprender: viewLearn, revision: viewReview, perfil: viewProfile, juegos: r.arg ? viewGame : viewGames, clasificacion: viewBoard, conocimiento: viewKnowledge, ajustes: viewSettings, informacion: viewInfo };
     const fn = views[r.name];
     shell(fn ? r.name : "");
     S.notifOpen = false;
     if (!fn) return setView('<div class="panel pad"><h1>Página no encontrada</h1><p class="muted">La sección que buscas no existe.</p><a class="btn" href="#/inicio">Ir al inicio</a></div>', "No encontrado");
-    try { await fn(r.arg); } catch (e) { if (e.status !== 401) setView(ErrorBox(e, true), "Error"); }
+    try { await fn(r.arg, r.arg2); } catch (e) { if (e.status !== 401) setView(ErrorBox(e, true), "Error"); }
   }
   window.addEventListener("hashchange", route);
 
@@ -222,7 +256,7 @@
   async function viewHome() {
     const me = S.me;
     setView('<div class="hud"><header class="greet"><h1>Jaisiuwa</h1><p>Hola, ¿qué tal? <span class="prov muted">(saludo provisional, pendiente de validación)</span></p></header>' + UserBar(me) +
-      '<section class="panel hero" aria-labelledby="hero-t"><div class="hero-copy"><h2 id="hero-t">Aprende, juega y conoce nuestra lengua</h2><p>Jiak Noki, un idioma que nos une</p><a class="btn" href="#/juegos">Comenzar ' + I("chev", 20) + "</a></div>" + HeroArt() + "</section>" +
+      '<section class="panel hero" aria-labelledby="hero-t"><div class="hero-copy"><h2 id="hero-t">Aprende, juega y conoce nuestra lengua</h2><p>Jiak Noki, un idioma que nos une</p><a class="btn" href="#/aprender">Comenzar ' + I("chev", 20) + "</a></div>" + HeroArt() + "</section>" +
       '<div class="side"><section class="panel" aria-labelledby="fg-t"><div class="panel-head">' + I("games", 26) + '<h2 id="fg-t">Juegos destacados</h2><a class="link" href="#/juegos">Ver más ' + I("chev", 18) + '</a></div><div class="panel-body"><div class="games">' +
       ["vocabulario", "auditivo", "memorama"].map(GameTile).join("") + "</div></div></section>" +
       '<section class="panel" aria-labelledby="ac-t"><div class="panel-head">' + I("group", 26) + '<h2 id="ac-t">Actividad reciente</h2><a class="link" href="#/perfil">Ver más ' + I("chev", 18) + '</a></div><div class="panel-body" id="activity">' + Loading() + "</div></section></div>" +
@@ -247,6 +281,7 @@
   /* ---------- Audio de prueba (tonos sintéticos, NO es pronunciación) ---------- */
   let audioCtx = null;
   function playTones(media) {
+    if (/^audio:/.test(String(media))) return playAudio(String(media).slice(6));
     const freqs = String(media || "").replace(/^tones:/, "").split(",").map(Number).filter((f) => f > 0 && f < 4000);
     if (!freqs.length) return Promise.resolve(false);
     try {
@@ -260,16 +295,27 @@
     } catch (_) { return Promise.resolve(false); }
   }
 
+  // Grabaciones auténticas (cuando existan): archivo de audio servido por la propia app.
+  function playAudio(url) {
+    if (!/^\/audio\/[A-Za-z0-9._-]+$/.test(url)) return Promise.resolve(false);
+    try { const a = new Audio(url); a.volume = Math.max(0, Math.min(1, Number(settings.volume))); return a.play().then(() => new Promise((r) => { a.onended = () => r(true); })).catch(() => false); }
+    catch (_) { return Promise.resolve(false); }
+  }
+
   /* ---------- Vista de una modalidad: introducción → instrucciones → actividad → resultados ---------- */
-  async function viewGame(mod) {
+  async function viewGame(mod, extra) {
     if (!MODS[mod]) return setView('<div class="panel pad"><h1>Modalidad no encontrada</h1><a class="btn" href="#/juegos">Ver juegos</a></div>', "Juegos");
-    const g = S.game = { mod, phase: "intro", round: null, idx: 0, fb: null, result: null, busy: false, plays: 0, showT: false, flip: null, lock: false, log: [] };
+    const review = extra === "repaso" || extra === "u5-repaso", lessonId = extra && extra !== "repaso" ? extra : null;
+    const g = S.game = { mod, phase: "intro", round: null, idx: 0, fb: null, result: null, busy: false, plays: 0, showT: false, flip: null, lock: false, log: [], lessonId, review };
     setView(GameFrame(mod, Loading()), MODS[mod].name);
     const [stats, cur] = await Promise.all([api("GET", "/api/me/stats?modality=" + mod), api("GET", "/api/rounds/current?modality=" + mod)]);
-    g.stats = stats; g.resume = cur.round;
+    g.stats = stats; g.resume = cur.round && (cur.round.lessonId || null) === (lessonId || null) && !!cur.round.review === review ? cur.round : null;
+    if (lessonId) { try { g.lesson = await api("GET", "/api/course/lessons/" + encodeURIComponent(lessonId)); } catch (e) { g.lesson = null; } }
     renderGame();
   }
-  const GameFrame = (mod, body) => '<div class="game"><div class="game-top"><a class="link" href="#/juegos">' + I("back", 18) + 'Juegos</a><h1>' + esc(MODS[mod].name) + "</h1>" +
+  const GameFrame = (mod, body) => '<div class="game"><div class="game-top">' + (S.game && S.game.lessonId ? '<a class="link" href="#/aprender/' + esc(S.game.lessonId) + '">' + I("back", 18) + "Lección</a>"
+    : S.game && S.game.review ? '<a class="link" href="#/aprender">' + I("back", 18) + "Aprender</a>" : '<a class="link" href="#/juegos">' + I("back", 18) + "Juegos</a>") +
+    "<h1>" + esc(S.game && S.game.lesson ? "Evaluación: " + S.game.lesson.title : S.game && S.game.review ? "Repaso" : MODS[mod].name) + "</h1>" +
     '<span class="chip" title="Rating de esta modalidad"><i></i>Rating ' + (S.game && S.game.stats ? S.game.stats.rating : "…") + '</span><span class="chip xp" title="XP y nivel (independientes del rating)"><i></i>Nivel ' + S.me.xp.level + " · " + num(S.me.xp.total) + " XP</span></div>" + body + "</div>";
 
   function renderGame(focusSel) {
@@ -277,7 +323,9 @@
     let body = "";
     if (g.error) body = ErrorBox(g.error, false) + '<p></p><div class="actions"><button class="btn" data-act="g-intro">Volver</button></div>';
     else if (g.phase === "intro") {
-      body = '<div class="panel">' + DemoNote() + "<h2>" + esc(m.desc) + '</h2><p></p><div class="tiles">' +
+      body = '<div class="panel">' + RoundNote(g) + "<h2>" + esc(g.lesson ? "Evalúa lo que aprendiste en «" + g.lesson.title + "»" : g.review ? "Repasa las palabras que fallaste o que toca practicar" : m.desc) + "</h2>" +
+        (g.lesson ? '<p class="muted">La lección se completa al obtener al menos ' + pct(g.lesson.passThreshold) + " de aciertos. Usa la modalidad " + esc(m.name) + ".</p>" : g.review ? '<p class="muted">Las palabras que domines volverán con menos frecuencia, pero no desaparecen.</p>' : "") +
+        '<p></p><div class="tiles">' +
         '<div class="tile"><small>Rating en esta modalidad</small><b>' + g.stats.rating + "</b></div>" + '<div class="tile"><small>Dificultad de partida</small><b>' + band(g.stats.rating) + "</b></div>" +
         '<div class="tile"><small>Rondas jugadas</small><b>' + g.stats.rounds + "</b></div></div><p></p>" +
         (g.resume ? '<div class="banner">Tienes una ronda sin terminar. Puedes continuarla o empezar otra (la anterior se descartará sin afectar tu rating ni tu XP).</div>' : "") +
@@ -298,26 +346,31 @@
   function PlayChoice(g) {
     const r = g.round, c = r.challenges[g.idx], done = c.answered, audio = r.modality === "auditivo";
     const opts = c.options.map((o, i) => { let cls = ""; if (done) { if (o.id === c.correctOptionId) cls = " ok"; else if (o.id === c.chosen) cls = " bad"; }
-      return '<button class="opt' + cls + '" data-opt="' + o.id + '"' + (done ? " disabled" : "") + '><span class="k" aria-hidden="true">' + (i + 1) + "</span>" + (r.modality === "vocabulario" ? Pic(o.text) : "") + "<span>" + esc(o.text) + "</span></button>"; }).join("");
+      return '<button class="opt' + cls + '" data-opt="' + o.id + '"' + (done ? " disabled" : "") + '><span class="k" aria-hidden="true">' + (i + 1) + "</span>" + (r.modality === "vocabulario" ? Pic(o.image || o.text) : "") + "<span>" + esc(o.text) + "</span></button>"; }).join("");
     const prompt = audio
       ? '<p class="q-label">Escucha el clip y elige su significado</p><div class="audio-box"><button class="btn" data-act="a-play"' + (g.plays >= 3 ? " disabled" : "") + ">" + I(g.plays ? "repeat" : "play", 20) + (g.plays ? "Repetir" : "Escuchar") + '</button><span class="muted small">Reproducciones: ' + g.plays + ' de 3</span><button class="link" data-act="a-tr" aria-expanded="' + g.showT + '">' + (g.showT ? "Ocultar" : "Ver") + " transcripción</button>" +
-        (g.showT ? '<div class="transcript">' + esc(c.transcript) + '</div><span class="muted small">Clip de prueba con tonos sintéticos: no es una grabación ni una pronunciación en yaqui.</span>' : "") + "</div>"
-      : '<p class="q-label">' + (r.modality === "expresiones" ? "¿Para qué se usa esta expresión?" : "¿Qué significa?") + '</p><p class="q-word">' + esc(c.prompt) + "</p>";
+        (g.showT ? '<div class="transcript">' + esc(c.transcript) + "</div>" + (r.content === "lexico" ? "" : '<span class="muted small">Clip de prueba con tonos sintéticos: no es una grabación ni una pronunciación en Jiak noki.</span>') : "") + "</div>"
+      : '<p class="q-label">' + (r.modality === "expresiones" ? (r.content === "lexico" ? "¿Qué significa esta expresión?" : "¿Para qué se usa esta expresión?") : "¿Qué significa?") + '</p><p class="q-word"' + (r.content === "lexico" ? ' lang="yaq"' : "") + ">" + esc(c.prompt) + "</p>";
     const fb = done ? '<div class="fb ' + (c.isCorrect ? "ok" : "bad") + '" role="status">' + (c.isCorrect ? "Correcto." : "Incorrecto. La respuesta era «" + esc((c.options.find((o) => o.id === c.correctOptionId) || {}).text) + "».") + "</div>" : "";
-    return '<div class="panel">' + DemoNote() + Bar(answeredCount(r), r.total, "", "Progreso de la ronda") + '<div class="meta"><span>' + (audio ? "Clip " : "Pregunta ") + (g.idx + 1) + " de " + r.total + "</span><span>Dificultad " + esc(c.band) + "</span></div>" +
-      prompt + '<div class="opts" role="group" aria-label="Opciones de respuesta">' + opts + "</div>" + fb + (g.err ? '<div class="form-error" role="alert">' + esc(g.err) + "</div>" : "") +
+    const info = done && c.info ? '<div class="explain">' + '<p><b lang="yaq">' + esc(c.info.word) + "</b>" + (c.info.variants.length ? ' <span class="muted small">(también: ' + c.info.variants.map(esc).join(", ") + ")</span>" : "") + " — " + esc(c.info.meaning) + "</p>" +
+      (c.info.context ? '<p class="small">' + esc(c.info.context) + "</p>" : "") + '<div class="wmeta">' + StatusBadge(c.info.status) + "</div>" + SourceLine(c.info.sources) + "</div>" : "";
+    return '<div class="panel">' + RoundNote(g) + Bar(answeredCount(r), r.total, "", "Progreso de la ronda") + '<div class="meta"><span>' + (audio ? "Clip " : "Pregunta ") + (g.idx + 1) + " de " + r.total + "</span><span>Dificultad " + esc(c.band) + "</span></div>" +
+      prompt + '<div class="opts" role="group" aria-label="Opciones de respuesta">' + opts + "</div>" + fb + info + (g.err ? '<div class="form-error" role="alert">' + esc(g.err) + "</div>" : "") +
       (done ? '<p></p><div class="actions"><button class="btn" data-act="g-next">' + (allAnswered(r) ? "Ver resultados" : "Siguiente") + "</button></div>" : '<p class="muted small" style="margin:12px 0 0">Atajo: teclas 1 a 4.</p>') + "</div>";
   }
   function PlayWriting(g) {
     const r = g.round, c = r.challenges[g.idx], done = c.answered;
-    const HINTS = { accents: "Revisa los acentos.", close: "Casi: revisa una o dos letras.", different: "La palabra no coincide.", empty: "No escribiste nada." };
-    const fb = done ? '<div class="fb ' + (c.isCorrect ? "ok" : "bad") + '" role="status">' + (c.isCorrect ? "Correcto." : esc(HINTS[g.hint] || "Incorrecto.") + " Respuesta esperada: «" + esc(c.expected) + "»") +
+    const HINTS = { accents: "Revisa los acentos.", close: "Casi: revisa una o dos letras.", different: "La palabra no coincide.", empty: "No escribiste nada.",
+      glottal: "Revisa el saltillo (').", long_vowel: "Revisa las vocales largas: se escriben dobles (aa, ee, ii, oo, uu)." };
+    const lex = c.direction === "es-yaq";
+    const fb = done ? '<div class="fb ' + (c.isCorrect ? "ok" : "bad") + '" role="status">' + (c.isCorrect ? "Correcto." : esc(HINTS[g.hint] || "Incorrecto.") + " Respuesta esperada: «" + esc(c.expected) + "»" + (c.accepted && c.accepted.length > 1 ? " (también se acepta: " + c.accepted.slice(1).map(esc).join(", ") + ")" : "")) +
       (!c.isCorrect && c.answerText != null ? "<small>Escribiste: «" + esc(c.answerText) + "»</small>" : "") + "</div>" : "";
-    return '<div class="panel">' + DemoNote("Ejercicio de demostración: escribes en español el significado de una palabra demo. Con contenido validado, se escribirán palabras en yaqui.") +
+    const info = done && c.info ? '<div class="explain"><div class="wmeta">' + StatusBadge(c.info.status) + "</div>" + (c.info.context ? '<p class="small">' + esc(c.info.context) + "</p>" : "") + SourceLine(c.info.sources) + "</div>" : "";
+    return '<div class="panel">' + (lex ? LexNote() : DemoNote("Ejercicio de demostración: escribes en español el significado de una palabra demo.")) +
       Bar(answeredCount(r), r.total, "", "Progreso de la ronda") + '<div class="meta"><span>Palabra ' + (g.idx + 1) + " de " + r.total + "</span><span>Dificultad " + esc(c.band) + "</span></div>" +
-      '<p class="q-label">Escribe el significado de</p><p class="q-word">' + esc(c.prompt) + "</p>" +
+      (lex ? '<p class="q-label">Escribe en Jiak noki</p><p class="q-word">' + esc(c.prompt) + "</p>" : '<p class="q-label">Escribe el significado de</p><p class="q-word">' + esc(c.prompt) + "</p>") +
       '<form id="w-form" autocomplete="off"><label class="sr" for="w-in">Tu respuesta</label><input id="w-in" class="write-input" maxlength="80" autocapitalize="off" spellcheck="false" ' + (done ? 'disabled value="' + esc(c.answerText || "") + '"' : "") + ">" +
-      (done ? "" : '<p></p><div class="actions"><button class="btn" type="submit">Comprobar</button></div>') + "</form>" + fb + (g.err ? '<div class="form-error" role="alert">' + esc(g.err) + "</div>" : "") +
+      (done ? "" : '<p></p><div class="actions"><button class="btn" type="submit">Comprobar</button>' + (lex ? '<button class="btn ghost small" type="button" data-act="ins-glottal" aria-label="Insertar saltillo">Insertar saltillo &#39;</button>' : "") + "</div>") + "</form>" + fb + info + (g.err ? '<div class="form-error" role="alert">' + esc(g.err) + "</div>" : "") +
       (done ? '<p></p><div class="actions"><button class="btn" data-act="g-next">' + (allAnswered(r) ? "Ver resultados" : "Siguiente") + "</button></div>" : "") + "</div>";
   }
   function PlayMemory(g) {
@@ -329,7 +382,7 @@
         ' aria-label="' + (open ? "Tarjeta: " + esc(text) : "Tarjeta " + (c.position + 1) + ", boca abajo") + '">' + (open ? esc(text) : '<svg class="back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9z"/></svg>') + "</button>";
     }).join("");
     const finished = r.matched === r.pairs || r.attempts >= r.maxAttempts;
-    return '<div class="panel">' + DemoNote() + Bar(r.matched, r.pairs, "sage", "Parejas encontradas") +
+    return '<div class="panel">' + RoundNote(g) + Bar(r.matched, r.pairs, "sage", "Parejas encontradas") +
       '<div class="meta"><span>Parejas: ' + r.matched + " de " + r.pairs + "</span><span>Intentos: " + r.attempts + " de " + r.maxAttempts + "</span></div>" +
       '<div class="cards" role="group" aria-label="Tablero de memorama">' + cards + "</div>" + '<p class="sr" role="status">' + esc(g.live || "") + "</p>" + (g.err ? '<div class="form-error" role="alert">' + esc(g.err) + "</div>" : "") +
       (finished ? '<p></p><div class="banner">' + (r.matched === r.pairs ? "¡Encontraste todas las parejas!" : "Se agotaron los intentos.") + '</div><div class="actions"><button class="btn" data-act="g-finish">Ver resultados</button></div>' : "") + "</div>";
@@ -345,9 +398,12 @@
     const xpLines = r.xp.events.map((e) => "<li><span>" + esc(XPL(e.type)) + "</span><b>+" + e.amount + "</b></li>").join("") || '<li><span class="muted">Sin XP por actividad (límite diario alcanzado)</span><b>+0</b></li>';
     const scoreLine = g.mod === "memorama" ? r.score.correct + " de " + r.score.total + " parejas" : r.score.correct + " de " + r.score.total;
     const review = g.round && g.round.challenges ? g.round.challenges.filter((c) => c.answered && !c.isCorrect) : [];
-    const reviewHtml = g.mod === "memorama" ? "" : review.length ? '<div class="sep"><h3>Para repasar</h3><ul class="lines review">' + review.map((c) => "<li><b>" + esc(c.prompt || c.transcript) + "</b> → " +
+    const reviewHtml = r.toReview ? (r.toReview.length ? '<div class="sep"><h3>Para repasar</h3><p class="small muted">Estas palabras volverán pronto en tus repasos.</p><ul class="lines review">' +
+      r.toReview.map((w) => '<li><b lang="yaq">' + esc(w.word) + "</b> → " + esc(w.meaning) + "</li>").join("") + "</ul></div>" : '<p class="muted" style="margin-top:16px">Sin errores en esta ronda.</p>')
+      : g.mod === "memorama" ? "" : review.length ? '<div class="sep"><h3>Para repasar</h3><ul class="lines review">' + review.map((c) => "<li><b>" + esc(c.prompt || c.transcript) + "</b> → " +
       esc(c.expected || (c.options.find((o) => o.id === c.correctOptionId) || {}).text) + "</li>").join("") + "</ul></div>" : '<p class="muted" style="margin-top:16px">Respondiste todo bien en esta ronda.</p>';
-    return '<div class="panel">' + DemoNote() + (r.duplicate ? '<div class="banner">Esta ronda ya estaba registrada: no se sumó nada de nuevo.</div>' : "") +
+    const lessonHtml = r.lesson ? '<div class="banner' + (r.lesson.passed ? "" : " warn") + '">' + (r.lesson.passed ? "¡Lección completada!" : "Aún no se completa la lección: necesitas al menos " + pct(r.lesson.threshold) + " de aciertos. Repasa las palabras e inténtalo de nuevo.") + "</div>" : "";
+    return '<div class="panel">' + RoundNote(g) + lessonHtml + (r.duplicate ? '<div class="banner">Esta ronda ya estaba registrada: no se sumó nada de nuevo.</div>' : "") +
       "<h2>Resultados de la ronda</h2>" + '<div class="big-score">' + scoreLine + "</div>" + Bar(r.score.correct, r.score.total, "sage", "Resultado") +
       (g.mod === "memorama" ? '<p class="muted" style="margin-top:8px">Intentos usados: ' + r.board.attempts + " de " + r.board.maxAttempts + " · eficiencia " + pct(r.score.value) + "</p>" : "") +
       '<div class="sep r"><h3>Rating · ' + esc(m.short) + '</h3><ul class="lines"><li><span>Antes → después</span><b>' + r.rating.before + " → " + r.rating.after + ' <span class="' + (r.rating.delta >= 0 ? "up" : "down") + '">(' + sg(r.rating.delta) + ")</span></b></li>" +
@@ -355,7 +411,8 @@
       '<div class="sep"><h3>XP y nivel</h3>' + (lv.level > r.xp.levelBefore ? '<div class="banner">¡Subiste al nivel ' + lv.level + "!</div>" : "") +
       '<ul class="lines">' + xpLines + "<li><span><b>XP ganada</b></span><b>+" + r.xp.gained + '</b></li></ul><p class="small muted" style="margin:8px 0 6px">Nivel ' + lv.level + " · " + lv.xpIntoLevel + " / " + lv.xpForNext + " XP</p>" + Bar(lv.xpIntoLevel, lv.xpForNext, "", "Progreso de nivel") + "</div>" +
       '<p class="small muted" style="margin-top:16px">El rating y la XP son independientes: perder rating nunca resta XP.' + (r.streak.current >= 2 ? " Racha: " + r.streak.current + " días." : "") + "</p>" + reviewHtml +
-      '<p></p><div class="actions"><button class="btn" data-act="g-start">Jugar otra vez</button><a class="btn ghost" href="#/clasificacion/' + g.mod + '">Ver clasificación</a><a class="btn ghost" href="#/juegos">Otros juegos</a></div></div>';
+      '<p></p><div class="actions">' + (g.lessonId ? '<a class="btn" href="#/aprender/' + esc(g.lessonId) + '">Volver a la lección</a><button class="btn ghost" data-act="g-start">Repetir evaluación</button>'
+        : '<button class="btn" data-act="g-start">' + (g.review ? "Repasar otra vez" : "Jugar otra vez") + '</button><a class="btn ghost" href="#/clasificacion/' + g.mod + '">Ver clasificación</a><a class="btn ghost" href="#/aprender">Aprender</a>') + "</div></div>";
   }
 
   async function gameAction(act, el) {
@@ -364,7 +421,8 @@
     if (act === "g-rules") { g.phase = "rules"; g.error = null; return renderGame(); }
     if (act === "g-intro") { g.phase = "intro"; g.error = null; g.stats = await api("GET", "/api/me/stats?modality=" + g.mod); g.resume = (await api("GET", "/api/rounds/current?modality=" + g.mod)).round; return renderGame(); }
     if (act === "g-start" || act === "g-resume") return run(async () => {
-      g.round = act === "g-resume" && g.resume ? g.resume : await api("POST", "/api/rounds", { modality: g.mod });
+      const body = { modality: g.mod }; if (g.lessonId) body.lessonId = g.lessonId; if (g.review) body.review = true;
+      g.round = act === "g-resume" && g.resume ? g.resume : await api("POST", "/api/rounds", body);
       g.phase = "play"; g.result = null; g.error = null; g.plays = 0; g.showT = false; g.flip = {}; g.miss = null; g.lock = false; g.live = "";
       if (g.round.type === "memory") { if (g.round.pending) g.flip[g.round.pending.position] = g.round.pending.text; }
       else g.idx = firstOpen(g.round);
@@ -383,7 +441,7 @@
     const g = S.game, c = g.round.challenges[g.idx]; if (g.busy || c.answered) return;
     g.busy = true; g.err = null;
     try { const res = await api("POST", "/api/rounds/" + g.round.roundId + "/answer", { position: c.position, optionId: optId });
-      Object.assign(c, { answered: true, isCorrect: res.isCorrect, chosen: optId, correctOptionId: res.correctOptionId }); }
+      Object.assign(c, { answered: true, isCorrect: res.isCorrect, chosen: optId, correctOptionId: res.correctOptionId, info: res.info || null }); }
     catch (e) { if (e.status === 410) g.error = e; else g.err = e.message; }
     finally { g.busy = false; }
     renderGame('[data-act="g-next"]');
@@ -392,7 +450,7 @@
     const g = S.game, c = g.round.challenges[g.idx]; if (g.busy || c.answered) return;
     g.busy = true; g.err = null;
     try { const res = await api("POST", "/api/rounds/" + g.round.roundId + "/answer", { position: c.position, text });
-      Object.assign(c, { answered: true, isCorrect: res.isCorrect, expected: res.expected, answerText: text }); g.hint = res.hint; }
+      Object.assign(c, { answered: true, isCorrect: res.isCorrect, expected: res.expected, accepted: res.accepted, answerText: text, info: res.info || null }); g.hint = res.hint; }
     catch (e) { if (e.status === 410) g.error = e; else g.err = e.message; }
     finally { g.busy = false; }
     renderGame(S.game.err ? "#w-in" : '[data-act="g-next"]');
@@ -472,7 +530,8 @@
       '<div class="tile"><small>Racha actual</small><b>' + me.streak.current + ' d</b></div><div class="tile"><small>Mejor racha</small><b>' + me.streak.best + " d</b></div></div>" + '<p class="small muted" style="margin:12px 0 6px">' + me.xp.xpIntoLevel + " / " + me.xp.xpForNext + " XP para el nivel " + (me.xp.level + 1) + "</p>" + Bar(me.xp.xpIntoLevel, me.xp.xpForNext, "", "Progreso de nivel") + "</section>" +
       '<section class="panel pad"><h2 style="font-size:1.2em;margin-bottom:10px">Logros</h2><ul class="lines">' + me.achievementCatalog.map((a) => { const u = me.achievements.find((x) => x.id === a.id);
         return "<li><span>" + (u ? I("star", 18) : I("lock", 18)) + "</span><span style=\"flex:1\">" + esc(a.label) + ' <span class="muted small">(+' + a.xp + " XP)</span></span><b>" + (u ? fmtDate(u.at) : '<span class="muted">Pendiente</span>') + "</b></li>"; }).join("") + "</ul></section></div>" +
-      '<div class="stack"><section class="panel pad"><h2 style="font-size:1.2em;margin-bottom:10px">Rating por modalidad</h2><p class="muted small">Cada rating es independiente.</p><ul class="lines">' + MOD_IDS.map((id) => { const r = me.ratings.find((x) => x.modality === id);
+      '<div class="stack"><section class="panel pad" id="pf-learn"><h2 style="font-size:1.2em;margin-bottom:10px">Aprendizaje</h2>' + Loading() + "</section>" +
+      '<section class="panel pad"><h2 style="font-size:1.2em;margin-bottom:10px">Rating por modalidad</h2><p class="muted small">Cada rating es independiente.</p><ul class="lines">' + MOD_IDS.map((id) => { const r = me.ratings.find((x) => x.modality === id);
         return "<li><span>" + esc(MODS[id].short) + "</span><b>" + (r ? r.rating + ' <span class="muted small">máx. ' + r.peak + "</span>" : '<span class="muted">Sin rondas</span>') + "</b></li>"; }).join("") + '</ul><p></p><a class="btn ghost small" href="#/clasificacion">Ver clasificación y estadísticas</a></section>' +
       '<section class="panel"><div class="panel-head"><h2>Historial de partidas</h2></div><div class="panel-body scroll-x" id="pf-hist">' + Loading() + "</div></section></div></div>", "Perfil");
     let av = me.profile.avatarKey;
@@ -485,12 +544,151 @@
       if (!Object.keys(body).length) { $("#pf-err").innerHTML = '<div class="form-ok" role="status">No hay cambios que guardar.</div>'; return; }
       try { await api("PATCH", "/api/me/profile", body); viewProfile("Cambios guardados."); } catch (e) { $("#pf-err").innerHTML = '<div class="form-error" role="alert">' + esc(e.message) + "</div>"; }
     });
+    api("GET", "/api/learning").then((lr) => { const el = $("#pf-learn"); if (!el) return;
+      el.innerHTML = '<h2 style="font-size:1.2em;margin-bottom:10px">Aprendizaje</h2><p class="muted small">Tu avance en el curso es independiente del rating.</p><div class="tiles"><div class="tile"><small>Avance del curso</small><b>' + pct(lr.course.percent) + '</b></div><div class="tile"><small>Lecciones</small><b>' + lr.course.lessonsCompleted + " / " + lr.course.lessonsAvailable +
+        '</b></div><div class="tile"><small>Palabras aprendidas</small><b>' + lr.words.wordsLearned + '</b></div><div class="tile"><small>Para repasar</small><b>' + lr.words.dueForReview + '</b></div></div><p></p><div class="actions"><a class="btn ghost small" href="#/aprender/progreso">Ver progreso detallado</a><a class="btn ghost small" href="#/aprender/diccionario">Mi diccionario</a></div>'; })
+      .catch((e) => { const el = $("#pf-learn"); if (el) el.innerHTML = ErrorBox(e); });
     try {
       const h = await api("GET", "/api/me/history?limit=20"), el = $("#pf-hist"); if (!el) return;
       el.innerHTML = h.rounds.length ? "<table><thead><tr><th scope=\"col\">Fecha</th><th scope=\"col\">Modalidad</th><th scope=\"col\">Resultado</th><th scope=\"col\">Rating</th></tr></thead><tbody>" +
         h.rounds.map((r) => "<tr><td>" + fmtDate(r.at) + "</td><td>" + esc(MOD_LABEL(r.modality)) + "</td><td>" + r.correct + "/" + r.total + "</td><td>" + r.after + ' <span class="' + (r.delta >= 0 ? "up" : "down") + '">(' + sg(r.delta) + ")</span></td></tr>").join("") + "</tbody></table>"
         : '<p class="muted">Aún no has completado rondas.</p>';
     } catch (e) { const el = $("#pf-hist"); if (el) el.innerHTML = ErrorBox(e); }
+  }
+
+  /* ===================== Aprender Jiak Noki (curso) ===================== */
+  async function viewLearn(arg) {
+    if (arg === "diccionario") return viewGlossary();
+    if (arg === "progreso") return viewLearningProgress();
+    if (arg) return viewLesson(arg);
+    setView('<div class="page-head"><div><h1>Aprender Jiak Noki</h1><p class="muted">Primero aprendes, después practicas. Cada palabra muestra su fuente y su estado de validación.</p></div></div><div id="learn">' + Loading() + "</div>", "Aprender");
+    const [c, lr] = await Promise.all([api("GET", "/api/course"), api("GET", "/api/learning")]);
+    const el = $("#learn"); if (!el) return;
+    const due = lr.words.dueForReview;
+    el.innerHTML = '<section class="panel pad learn-head"><div class="tiles"><div class="tile"><small>Avance del curso</small><b>' + pct(c.percent) + '</b></div><div class="tile"><small>Lecciones completadas</small><b>' + c.lessonsCompleted + " / " + c.lessonsAvailable + "</b></div>" +
+      '<div class="tile"><small>Palabras aprendidas</small><b>' + lr.words.wordsLearned + '</b></div><div class="tile"><small>Para repasar hoy</small><b>' + due + "</b></div></div><p></p>" + Bar(c.lessonsCompleted, c.lessonsAvailable, "sage", "Avance del curso") +
+      '<p></p><div class="actions">' + (due ? '<a class="btn" href="#/juegos/vocabulario/repaso">' + I("repeat", 18) + "Repasar " + due + " palabra" + (due === 1 ? "" : "s") + "</a>" : "") +
+      '<a class="btn ghost small" href="#/aprender/diccionario">' + I("book", 18) + 'Mi diccionario</a><a class="btn ghost small" href="#/aprender/progreso">' + I("star", 18) + "Mi progreso</a></div></section>" +
+      '<div class="demo-note lex" role="note">' + I("info", 18) + "<span>" + esc(DEMO_TEXT) + "</span></div>" +
+      '<div class="units">' + c.units.map((u, i) => '<section class="panel unit' + (u.unlocked ? "" : " locked") + '" aria-labelledby="ut-' + u.id + '"><div class="unit-head"><span class="unit-num" aria-hidden="true">' + ROMAN[i] + "</span><div><h2 id=\"ut-" + u.id + "\">Unidad " + (i + 1) + ". " + esc(u.title) + "</h2><p class=\"muted small\">" + esc(u.desc) + "</p></div>" +
+        (u.unlocked ? '<span class="chip">' + u.completed + " / " + u.available + "</span>" : '<span class="chip">' + I("lock", 14) + "Bloqueada</span>") + "</div>" +
+        (u.unlocked ? "" : '<p class="small muted">Completa todas las lecciones disponibles de la unidad anterior para desbloquearla.</p>') +
+        '<ul class="lessons">' + u.lessons.map((l) => "<li>" + (u.unlocked && l.available ? '<a class="lesson" href="#/aprender/' + esc(l.id) + '">' : '<div class="lesson off">') +
+          '<span class="lico">' + (l.completed ? I("check", 18) : !l.available ? I("info", 18) : l.type === "lectura" ? I("book", 18) : I("games", 18)) + '</span><span class="ltitle">' + esc(l.title) +
+          '<small class="muted">' + (!l.available ? "Pendiente de contenido" : l.type === "lectura" ? "Lectura" : l.type === "practica" ? "Práctica" : l.words + " palabras" + (l.words > l.approvedWords ? " · " + (l.words - l.approvedWords) + " en revisión" : "")) +
+          (l.completed ? " · Completada" : l.studied ? " · Estudiada" : "") + "</small></span>" + (u.unlocked && l.available ? I("chev", 18) + "</a>" : "</div>") + "</li>").join("") + "</ul></section>").join("") + "</div>";
+  }
+
+  // Lección: presentación → explicación → palabras nuevas → práctica → evaluación (juego) → resultados y repaso.
+  async function viewLesson(id) {
+    setView('<div id="lesson">' + Loading() + "</div>", "Lección");
+    let data;
+    try { data = await api("GET", "/api/course/lessons/" + encodeURIComponent(id)); }
+    catch (e) { return setView('<div class="panel pad"><h1>Lección no disponible</h1><p>' + esc(e.message) + '</p><a class="btn" href="#/aprender">Volver al curso</a></div>', "Lección"); }
+    S.lesson = { data, step: 0, card: 0, flip: false };
+    renderLesson();
+  }
+  function lessonSteps(d) {
+    if (d.type === "pendiente") return ["Presentación"];
+    if (d.type === "lectura") return ["Presentación", "Explicación", "Ejemplos"];
+    if (d.type === "practica") return ["Presentación", "Práctica"];
+    return ["Presentación", "Explicación", "Palabras nuevas", "Práctica", "Evaluación"];
+  }
+  function lessonStep(n) { S.lesson.step = n; S.lesson.flip = false; renderLesson(); }
+  async function lessonStudy() {
+    const L = S.lesson; try { const r = await api("POST", "/api/course/lessons/" + L.data.id + "/study"); L.studied = true; L.completedNow = r.completed; } catch (e) { L.err = e.message; }
+    if (L.data.type === "lectura") return renderLesson();
+    lessonStep(L.step + 1);
+  }
+  function renderLesson(focusSel) {
+    const L = S.lesson, d = L.data, steps = lessonSteps(d), st = Math.min(L.step, steps.length - 1), name = steps[st];
+    const nav = (prev, next, nextLabel) => '<div class="actions">' + (prev ? '<button class="btn ghost" data-act="l-step" data-step="' + (st - 1) + '">Anterior</button>' : "") + (next || "") + "</div>";
+    const nextBtn = (label) => '<button class="btn" data-act="l-step" data-step="' + (st + 1) + '">' + esc(label || "Siguiente") + "</button>";
+    const approved = d.entries.filter((e) => e.status !== "en_revision" && e.status !== "pendiente_hablante");
+    let body = "";
+    if (name === "Presentación") body = '<p class="lead">' + esc(d.intro) + "</p>" + (d.type === "pendiente" ? '<div class="demo-note" role="note">' + I("info", 18) + "<span><b>Lección pendiente.</b> " + esc(d.pendingReason) + "</span></div>" + nav(false, '<a class="btn" href="#/aprender">Volver al curso</a>')
+      : d.type === "practica" ? nav(false, nextBtn("Empezar")) : nav(false, nextBtn("Comenzar lección")));
+    else if (name === "Explicación") body = (d.explanation.length ? '<ul class="explist">' + d.explanation.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" : '<p class="muted">Esta lección presenta vocabulario. Revisa cada palabra con calma: su significado, su contexto y su fuente.</p>') +
+      (d.refs.length ? '<div class="refs"><h3>Fuentes</h3><ul>' + d.refs.map((r) => "<li>" + esc(r.cita || r.source) + " — " + esc(r.ref) + "</li>").join("") + "</ul></div>" : "") + nav(true, nextBtn());
+    else if (name === "Ejemplos") body = (d.examples.length ? '<div class="wgrid">' + d.examples.map((e) => (e.meaning ? WordCard(e, { compact: true }) : '<article class="wcard"><p class="wword" lang="yaq">' + esc(e.word) + "</p></article>")).join("") + "</div>" : "") +
+      (d.progress && d.progress.completedAt || L.completedNow ? '<div class="banner">Lección completada.</div>' + nav(true, '<a class="btn" href="#/aprender">Volver al curso</a>')
+        : nav(true, '<button class="btn" data-act="l-study">' + I("check", 18) + "Marcar como leída</button>"));
+    else if (name === "Palabras nuevas") body = '<p class="muted">' + d.entries.length + " palabras. Las marcadas «En revisión» tienen diferencias entre fuentes: puedes estudiarlas, pero no se evalúan.</p>" +
+      '<div class="wgrid">' + d.entries.map((e) => WordCard(e)).join("") + "</div>" + nav(true, '<button class="btn" data-act="l-study">Ya las revisé, practicar</button>');
+    else if (name === "Práctica" && d.type === "practica") {
+      const route = d.evalModality === "repaso" ? "#/juegos/vocabulario/u5-repaso" : "#/juegos/" + d.evalModality + "/" + d.id;
+      body = (d.explanation.length ? '<ul class="explist">' + d.explanation.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "") + '<p class="muted">Se usan las palabras documentadas de las unidades anteriores. La práctica se completa al lograr al menos ' + pct(d.passThreshold) + " de aciertos.</p>" +
+        nav(true, '<a class="btn" href="' + route + '">' + I("games", 18) + "Ir a la práctica</a>");
+    } else if (name === "Práctica") {
+      if (!approved.length) body = '<p class="muted">No hay palabras aprobadas para practicar en esta lección.</p>' + nav(true, nextBtn());
+      else {
+        const e = approved[L.card % approved.length];
+        body = '<p class="muted">Tarjetas de práctica: intenta recordar el significado antes de voltear. Esta práctica no cuenta para tu rating.</p>' +
+          '<div class="flash"><p class="small muted">Tarjeta ' + (L.card % approved.length + 1) + " de " + approved.length + '</p><p class="wword" lang="yaq">' + esc(e.word) + "</p>" + (L.flip ? '<p class="wmean">' + esc(e.meaning) + "</p>" + (e.context ? '<p class="small">' + esc(e.context) + "</p>" : "") : "") +
+          '<div class="actions"><button class="btn ghost" data-act="l-flip" aria-expanded="' + L.flip + '">' + (L.flip ? "Ocultar" : "Ver significado") + '</button><button class="btn ghost" data-act="l-next-card">Siguiente tarjeta</button></div></div>' + nav(true, nextBtn("Ir a la evaluación"));
+      }
+    } else if (name === "Evaluación") {
+      body = approved.length >= 4 ? '<p>Responde un juego de ' + esc(MODS[d.evalModality].name.toLowerCase()) + " con las palabras de esta lección. Necesitas al menos " + pct(d.passThreshold) + " de aciertos para completarla.</p>" +
+        '<p class="small muted">Cuenta para tu XP y para tu rating de ' + esc(MODS[d.evalModality].short) + ". Tu avance en el curso se guarda aparte.</p>" +
+        (d.progress && d.progress.completedAt ? '<div class="banner">Ya completaste esta lección (mejor resultado: ' + pct(d.progress.bestScore) + "). Puedes repetirla cuando quieras.</div>" : "") +
+        nav(true, '<a class="btn" href="#/juegos/' + d.evalModality + "/" + d.id + '">' + I("games", 18) + "Comenzar evaluación</a>")
+        : '<p class="muted">Esta lección aún no tiene suficientes palabras aprobadas (mínimo 4) para evaluarse.</p>' + nav(true, '<a class="btn" href="#/aprender">Volver al curso</a>');
+    }
+    const stepper = steps.length > 1 ? '<ol class="stepper" aria-label="Pasos de la lección">' + steps.map((x, i) => '<li class="' + (i === st ? "cur" : i < st ? "done" : "") + '"' + (i === st ? ' aria-current="step"' : "") + "><span>" + (i + 1) + "</span>" + esc(x) + "</li>").join("") + "</ol>" : "";
+    const v = $("#view");
+    v.innerHTML = '<div class="game"><div class="game-top"><a class="link" href="#/aprender">' + I("back", 18) + "Curso</a><h1>" + esc(d.title) + "</h1></div>" + stepper +
+      '<div class="panel">' + (L.err ? '<div class="form-error" role="alert">' + esc(L.err) + "</div>" : "") + "<h2>" + esc(name) + "</h2><p></p>" + body + "</div></div>";
+    applyBars(v); document.title = d.title + " · Jiak Noki";
+    const f = focusSel ? v.querySelector(focusSel) : v.querySelector(".panel h2"); if (f) { if (!focusSel) f.setAttribute("tabindex", "-1"); f.focus({ preventScroll: !!focusSel }); }
+    window.scrollTo(0, 0);
+  }
+
+  async function viewGlossary() {
+    setView('<div class="page-head"><div><h1>Mi diccionario</h1><p class="muted">Las palabras que has estudiado o practicado.</p></div><a class="link" href="#/aprender">' + I("back", 18) + 'Curso</a></div><div id="gl">' + Loading() + "</div>", "Mi diccionario");
+    const g = await api("GET", "/api/glossary"), el = $("#gl"); if (!el) return;
+    S.gloss = g.entries;
+    el.innerHTML = (g.entries.length ? '<div class="field"><label for="gl-q">Buscar</label><input id="gl-q" type="search" placeholder="Palabra en Jiak noki o en español" autocomplete="off"></div><div class="wgrid" id="gl-list">' + g.entries.map((e) => WordCard(e, { compact: true })).join("") + "</div>"
+      : '<div class="panel pad"><p class="muted" style="margin:0">Todavía no hay palabras. Estudia una lección para empezar tu diccionario.</p><p></p><a class="btn" href="#/aprender">Ir al curso</a></div>') +
+      '<section class="panel pad" style="margin-top:20px"><h2 style="font-size:1.1em;margin-bottom:8px">Fuentes del vocabulario</h2><ul class="lines">' + g.sources.map((f) => "<li><span>" + esc(f.cita) + "</span></li>").join("") + "</ul></section>";
+  }
+  async function viewLearningProgress() {
+    setView('<div class="page-head"><div><h1>Mi progreso de aprendizaje</h1><p class="muted">Independiente del rating de cada modalidad.</p></div><a class="link" href="#/aprender">' + I("back", 18) + 'Curso</a></div><div id="lp">' + Loading() + "</div>", "Mi progreso");
+    const lr = await api("GET", "/api/learning"), el = $("#lp"); if (!el) return;
+    const EV = { lesson_studied: "Estudiaste", lesson_completed: "Completaste", lesson_attempt: "Intentaste" };
+    const title = (id) => { for (const u of (S.courseCache || [])) for (const l of u.lessons) if (l.id === id) return l.title; return id; };
+    if (!S.courseCache) { try { S.courseCache = (await api("GET", "/api/course")).units; } catch (_) {} }
+    el.innerHTML = '<div class="grid2"><div class="stack"><section class="panel pad"><h2 style="font-size:1.2em;margin-bottom:10px">Curso</h2><div class="tiles"><div class="tile"><small>Avance</small><b>' + pct(lr.course.percent) + '</b></div><div class="tile"><small>Lecciones</small><b>' + lr.course.lessonsCompleted + " / " + lr.course.lessonsAvailable + "</b></div></div><p></p>" + Bar(lr.course.lessonsCompleted, lr.course.lessonsAvailable, "sage", "Avance") +
+      '<ul class="lines" style="margin-top:12px">' + lr.course.units.map((u) => "<li><span>" + esc(u.title) + "</span><b>" + (u.unlocked ? u.completed + " / " + u.available : "Bloqueada") + "</b></li>").join("") + "</ul></section>" +
+      '<section class="panel pad"><h2 style="font-size:1.2em;margin-bottom:10px">Palabras</h2><div class="tiles"><div class="tile"><small>Estudiadas</small><b>' + lr.words.wordsSeen + '</b></div><div class="tile"><small>Aprendidas</small><b>' + lr.words.wordsLearned + '</b></div><div class="tile"><small>Para repasar</small><b>' + lr.words.dueForReview + "</b></div></div>" +
+      '<p class="small muted" style="margin-top:10px">Una palabra cuenta como aprendida tras acertarla dos veces seguidas. Las que fallas vuelven pronto; las que dominas, cada vez con más espacio.</p>' +
+      (lr.words.dueForReview ? '<a class="btn small" href="#/juegos/vocabulario/repaso">Repasar ahora</a>' : "") + "</section></div>" +
+      '<div class="stack"><section class="panel pad"><h2 style="font-size:1.2em;margin-bottom:10px">Errores frecuentes</h2>' + (lr.topErrors.length ? '<ul class="lines">' + lr.topErrors.map((t) => '<li><span><b lang="yaq">' + esc(t.word) + "</b> — " + esc(t.meaning) + "</span><b>" + t.wrong + " error" + (t.wrong === 1 ? "" : "es") + "</b></li>").join("") + "</ul>" : '<p class="muted" style="margin:0">Sin errores registrados.</p>') + "</section>" +
+      '<section class="panel pad"><h2 style="font-size:1.2em;margin-bottom:10px">Resultados por modalidad</h2>' + (lr.modalities.length ? '<ul class="lines">' + lr.modalities.map((m) => "<li><span>" + esc(MOD_LABEL(m.modality)) + "</span><b>" + m.rounds + " rondas · precisión " + pct(m.accuracy) + "</b></li>").join("") + "</ul>" : '<p class="muted" style="margin:0">Aún no hay rondas.</p>') + "</section>" +
+      '<section class="panel pad"><h2 style="font-size:1.2em;margin-bottom:10px">Historial</h2>' + (lr.history.length ? '<ul class="lines">' + lr.history.map((h) => "<li><span>" + esc(EV[h.type] || h.type) + " «" + esc(title(h.lessonId)) + "»" + (h.detail && typeof h.detail.score === "number" ? " · " + pct(h.detail.score) : "") + "</span><b>" + fmtDate(h.at) + "</b></li>").join("") + "</ul>" : '<p class="muted" style="margin:0">Aún no hay actividad.</p>') + "</section></div></div>";
+    applyBars(el);
+  }
+
+  /* ===================== Revisión lingüística (solo docentes o hablantes autorizados) ===================== */
+  async function viewReview(status) {
+    if (!["reviewer", "admin"].includes(S.me.account.role)) return setView('<div class="panel pad"><h1>Revisión</h1><p>Esta sección es solo para revisores autorizados (docentes o hablantes).</p><a class="btn" href="#/inicio">Ir al inicio</a></div>', "Revisión");
+    const st = status || "en_revision";
+    setView('<div class="page-head"><div><h1>Revisión lingüística</h1><p class="muted">Aprueba, corrige el estado o retira entradas. Cada decisión queda registrada con tu nombre y una nota.</p></div></div>' +
+      '<div class="seg" role="group" aria-label="Filtrar por estado">' + ["en_revision", "verificado_documental", "pendiente_hablante", "validado_hablante", "no_aprobado"].map((k) => '<a class="segl" href="#/revision/' + k + '" aria-current="' + (k === st) + '">' + esc(STATUS[k][0]) + "</a>").join("") + "</div><p></p>" +
+      '<div id="rv">' + Loading() + "</div>", "Revisión");
+    const r = await api("GET", "/api/review/entries?status=" + encodeURIComponent(st)), el = $("#rv"); if (!el) return;
+    el.innerHTML = r.entries.length ? '<div class="wgrid">' + r.entries.map((e) => '<div class="rv-item">' + WordCard(e, { compact: true }) +
+      '<div class="panel pad rv-form"><div class="field"><label for="rs-' + esc(e.key) + '">Nuevo estado</label><select id="rs-' + esc(e.key) + '">' + r.statuses.map((k) => '<option value="' + k + '"' + (k === e.status ? " selected" : "") + ">" + esc(STATUS[k][0]) + "</option>").join("") + "</select></div>" +
+      '<div class="field"><label for="rn-' + esc(e.key) + '">Nota (obligatoria para aprobar, retirar o enviar a revisión)</label><input id="rn-' + esc(e.key) + '" maxlength="500"></div>' +
+      '<button class="btn small" data-act="rv-save" data-key="' + esc(e.key) + '">Guardar decisión</button><div id="rm-' + esc(e.key) + '"></div>' +
+      (e.reviews.length ? '<ul class="lines small">' + e.reviews.map((x) => "<li><span>" + esc(STATUS[x.toStatus] ? STATUS[x.toStatus][0] : x.toStatus) + " · " + esc(x.reviewer || "—") + (x.note ? ": " + esc(x.note) : "") + "</span><b>" + fmtDate(x.at) + "</b></li>").join("") + "</ul>" : "") + "</div></div>").join("") + "</div>"
+      : '<p class="muted">No hay entradas con este estado.</p>';
+  }
+  async function reviewSave(key) {
+    const box = document.getElementById("rm-" + key), stv = document.getElementById("rs-" + key).value, note = document.getElementById("rn-" + key).value.trim();
+    if (["validado_hablante", "no_aprobado", "en_revision"].includes(stv) && !note) { box.innerHTML = '<div class="form-error" role="alert">Escribe una nota que justifique la decisión.</div>'; document.getElementById("rn-" + key).focus(); return; }
+    try { const r = await api("POST", "/api/review/entries/" + encodeURIComponent(key), { status: document.getElementById("rs-" + key).value, note: document.getElementById("rn-" + key).value });
+      box.innerHTML = '<div class="form-ok" role="status">Guardado: ' + esc(STATUS[r.to][0]) + "</div>"; }
+    catch (e) { box.innerHTML = '<div class="form-error" role="alert">' + esc(e.message) + "</div>"; }
   }
 
   /* ===================== Conocimiento (pendiente de contenido validado) ===================== */
@@ -541,8 +739,21 @@
     if (a === "notif") return toggleNotif(t);
     if (a === "logout") { try { await api("POST", "/api/auth/logout"); } catch (_) {} S.me = null; S.game = {}; return go("#/acceso"); }
     if (a === "test-audio") return playTones("tones:440,523,659");
+    if (a === "play-audio") return playAudio(t.dataset.src);
+    if (a === "ins-glottal") { const inp = $("#w-in"); if (inp) { const p0 = inp.selectionStart || inp.value.length; inp.value = inp.value.slice(0, p0) + "'" + inp.value.slice(inp.selectionEnd || p0); inp.focus(); inp.setSelectionRange(p0 + 1, p0 + 1); } return; }
+    if (a === "l-step") return lessonStep(Number(t.dataset.step));
+    if (a === "l-study") return lessonStudy();
+    if (a === "l-flip") { S.lesson.flip = !S.lesson.flip; return renderLesson('[data-act="l-flip"]'); }
+    if (a === "l-next-card") { S.lesson.card = (S.lesson.card + 1) % S.lesson.data.entries.filter((x) => x.status !== "en_revision").length; S.lesson.flip = false; return renderLesson('[data-act="l-flip"]'); }
+    if (a === "rv-save") return reviewSave(t.dataset.key);
     if (a === "install" && installPrompt) { const p = installPrompt; installPrompt = null; p.prompt(); try { await p.userChoice; } catch (_) {} return viewSettings(); }
     if (a.startsWith("g-") || a.startsWith("a-")) return gameAction(a, t).catch((e) => { S.game.err = e.message; renderGame(); });
+  });
+  document.addEventListener("input", (ev) => {
+    if (ev.target.id !== "gl-q" || !S.gloss) return;
+    const q = ev.target.value.trim().toLocaleLowerCase("es"), list = $("#gl-list"); if (!list) return;
+    const f = S.gloss.filter((e) => !q || e.word.toLocaleLowerCase("es").includes(q) || e.meaning.toLocaleLowerCase("es").includes(q) || e.variants.some((v) => v.includes(q)));
+    list.innerHTML = f.length ? f.map((e) => WordCard(e, { compact: true })).join("") : '<p class="muted">Sin resultados.</p>';
   });
   document.addEventListener("change", (ev) => {
     if (ev.target.id === "season") { S.boardSeason = { mod: S.boardMod, id: ev.target.value }; viewBoard(S.boardMod).catch((e) => setView(ErrorBox(e, true))); }

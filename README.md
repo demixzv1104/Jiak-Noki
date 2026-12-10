@@ -2,7 +2,7 @@
 
 Plataforma educativa individual para aprender la lengua yaqui (Jiak Noki) y conocer aspectos de su cultura. El usuario juega contra retos generados por el sistema, no contra otras personas. Es un **prototipo académico**.
 
-> **Contenido de demostración.** Las palabras, expresiones y clips de audio son marcadores; **no son lengua yaqui verificada**. El saludo «Jaisiuwa» y el nombre «Jiak Noki» son provisionales hasta contar con validación lingüística. Ver [docs/CONTENIDO.md](docs/CONTENIDO.md).
+> **Contenido.** El vocabulario del curso y de los juegos proviene de fuentes documentadas: el *Diccionario yaqui de bolsillo* (UNISON, 2016) y la *Norma de escritura* del INALI. Cada palabra muestra su fuente y su estado, y **aún falta la validación por hablantes**. No hay audios de pronunciación todavía; el Duelo auditivo usa tonos de prueba marcados como tales. El saludo «Jaisiuwa» sigue siendo provisional. Ver [docs/CONTENIDO.md](docs/CONTENIDO.md) y [docs/VALIDACION-PENDIENTE.md](docs/VALIDACION-PENDIENTE.md).
 
 ---
 
@@ -99,7 +99,10 @@ jiak-noki/
 │   ├── security.js             Contraseñas, tokens, validación estricta, limitador de intentos
 │   ├── db.js                   Conexión, migraciones aditivas y siembra de contenido demo
 │   ├── schema.sql              Esquema de la base de datos
-│   ├── content.js              Contenido de DEMOSTRACIÓN
+│   ├── content/lexico.json     Banco central de vocabulario (fuentes, entradas, estados)
+│   ├── content/curso.json      Estructura del curso (unidades y lecciones)
+│   ├── learningStore.js        Progreso de aprendizaje y repetición espaciada (único que lo escribe)
+│   ├── content.js              Contenido de DEMOSTRACIÓN (solo respaldo cuando el banco no alcanza)
 │   ├── modalities.js           Definición de las modalidades
 │   └── cli.js                  Tareas administrativas (cerrar temporada)
 ├── public/                     Interfaz (index.html, styles.css, app.js), manifiesto, íconos y service worker
@@ -115,6 +118,8 @@ Es una aplicación de una sola página con rutas por `#`. Cada sección es una v
 
 | Ruta | Sección | Contenido |
 |---|---|---|
+| `#/aprender` | Aprender Jiak Noki | Curso de 5 unidades desbloqueables, lecciones paso a paso, repaso, diccionario personal y progreso |
+| `#/revision` | Revisión | Solo para revisores (docentes o hablantes): aprobar, retirar o marcar entradas, con nota y bitácora |
 | `#/inicio` | Inicio (HUD) | Saludo, usuario con nivel, barra de progreso, XP y notificaciones; panel «Comenzar»; juegos destacados; actividad reciente; tabla de posiciones |
 | `#/perfil` | Perfil | Nombre y avatar editables, XP y nivel, rachas, logros, rating por modalidad, historial |
 | `#/juegos` y `#/juegos/<modalidad>` | Juegos | Las 5 modalidades, cada una con introducción, instrucciones, actividad y resultados |
@@ -174,6 +179,11 @@ SQLite en un archivo, con migraciones aditivas por `PRAGMA user_version` (nunca 
 | `streaks`, `daily_activity` | Racha actual y mejor; rondas por día (anti-abuso) | 1:1 y N:1 `users` |
 | `user_achievements` | Logros obtenidos (únicos) | N:1 `users` |
 | `seasons`, `season_results` | Temporadas y clasificación final guardada al cerrarlas | N:1 `users`, `modalities` |
+| `content_items` (banco `lexico`) | Banco central: palabra, variantes, significado, categoría, contexto, ejemplo, audio, fuentes, estado | — |
+| `lexicon_reviews` | Bitácora de revisiones lingüísticas (solo inserción) | N:1 `content_items`, `users` |
+| `lesson_progress` | Lecciones estudiadas y completadas, mejor resultado, intentos | N:1 `users` |
+| `word_progress` | Repetición espaciada por palabra: caja, aciertos, errores, próximo repaso | N:1 `users`, `content_items` |
+| `learning_events` | Historial de aprendizaje | N:1 `users` |
 
 ## 9. Seguridad
 
@@ -207,8 +217,8 @@ SQLite en un archivo, con migraciones aditivas por `PRAGMA user_version` (nunca 
 | Suite | Comando | Resultado |
 |---|---|---|
 | Motor de progreso | `node tests/progress-engine.test.js` | **33 correctas, 0 fallidas** |
-| Backend (HTTP real + SQLite) | `node --no-warnings tests/backend.test.js` | **42 correctas, 0 fallidas** |
-| Navegador (Chromium, Playwright) | `node --no-warnings tests/e2e.test.js` | **21 correctas, 0 fallidas** |
+| Backend (HTTP real + SQLite) | `node --no-warnings tests/backend.test.js` | **53 correctas, 0 fallidas** |
+| Navegador (Chromium, Playwright) | `node --no-warnings tests/e2e.test.js` | **27 correctas, 0 fallidas** |
 
 Lo que cubren:
 - **Fórmulas y separación:** fórmulas y ejemplos aprobados, valores de K, mínimo 100, XP que nunca baja, tope diario, separación rating/XP e independencia entre modalidades.
@@ -231,7 +241,9 @@ Lo que cubren:
 
 | Pendiente | Por qué |
 |---|---|
-| Contenido lingüístico, audios y textos culturales reales | Requiere hablantes o fuentes verificadas (ver `docs/CONTENIDO.md`) |
+| Validación por hablantes, audios, ejemplos y 4 discrepancias | Requiere hablantes o docentes (lista exacta en `docs/VALIDACION-PENDIENTE.md`) |
+| Lecciones pendientes (sonidos, frases, estructuras, completar palabras) | Sin contenido documentado o validado; no se inventaron |
+| Programa de Lengua Yaqui de la SEP | No se pudo consultar (error del servidor de la SEP) |
 | Recuperar y cambiar contraseña, borrar cuenta | Requieren un servicio de correo y un flujo de verificación |
 | Amigos y actividad entre usuarios | Fuera del alcance de una plataforma individual; no se simuló |
 | Limitador de intentos compartido | Hoy vive en memoria; con varias instancias del servidor se necesita, por ejemplo, Redis |

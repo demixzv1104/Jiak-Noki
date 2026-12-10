@@ -6,7 +6,7 @@ const { HttpError } = S;
 
 const COOKIE = "jn_session", MAX_BODY = 16 * 1024;
 const PUBLIC = path.join(__dirname, "..", "public");
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json", ".webmanifest": "application/manifest+json" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json", ".webmanifest": "application/manifest+json", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".wav": "audio/wav" };
 // CSP de la interfaz: sin scripts ni estilos en línea; solo fuentes de Google como origen externo.
 const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 function serveStatic(req, res, pathname) {
@@ -93,7 +93,23 @@ function createApp(db, opts = {}) {
     if (m === "GET" && p === "/api/seasons") return send(res, 200, svc.seasons(uid, S.V.modality(q.get("modality") || "")));
     if (m === "GET" && p === "/api/leaderboard") return send(res, 200, svc.leaderboard(uid, { modality: S.V.modality(q.get("modality") || ""), season: q.get("season") || undefined }));
     if (m === "GET" && p === "/api/rounds/current") return send(res, 200, { round: svc.currentRound(uid, S.V.modality(q.get("modality") || "")) });
-    if (m === "POST" && p === "/api/rounds") { const { modality } = S.strict(body, { modality: S.V.modality }); if (!modality) throw S.bad("Falta la modalidad"); return send(res, 201, svc.startRound(uid, modality)); }
+    if (m === "POST" && p === "/api/rounds") {
+      const d = S.strict(body, { modality: S.V.modality, lessonId: (v) => { if (typeof v !== "string" || v.length > 40) throw S.bad("Lección inválida"); return v; },
+        review: (v) => { if (typeof v !== "boolean") throw S.bad("review debe ser verdadero o falso"); return v; } });
+      if (!d.modality) throw S.bad("Falta la modalidad");
+      return send(res, 201, svc.startRound(uid, d.modality, { lessonId: d.lessonId, review: d.review }));
+    }
+    // Curso «Aprender Jiak Noki»
+    if (m === "GET" && p === "/api/course") return send(res, 200, svc.getCourse(uid));
+    const lm = /^\/api\/course\/lessons\/([a-z0-9-]{2,40})(\/study)?$/.exec(p);
+    if (lm && m === "GET" && !lm[2]) return send(res, 200, svc.getLesson(uid, lm[1]));
+    if (lm && m === "POST" && lm[2]) return send(res, 200, svc.studyLesson(uid, lm[1]));
+    if (m === "GET" && p === "/api/learning") return send(res, 200, svc.learning(uid));
+    if (m === "GET" && p === "/api/glossary") return send(res, 200, svc.glossary(uid));
+    // Revisión lingüística (solo usuarios con rol reviewer o admin)
+    if (m === "GET" && p === "/api/review/entries") return send(res, 200, svc.reviewList(uid, { status: q.get("status") || undefined }));
+    const rv = /^\/api\/review\/entries\/([^/]{1,60})$/.exec(p);
+    if (rv && m === "POST") return send(res, 200, svc.reviewEntry(uid, decodeURIComponent(rv[1]), body));
     const rm = /^\/api\/rounds\/([A-Za-z0-9-]{8,64})\/(answer|complete)$/.exec(p);
     if (m === "POST" && rm) return send(res, 200, rm[2] === "answer" ? svc.answer(uid, rm[1], body) : svc.complete(uid, rm[1]));
     throw new HttpError(404, "No encontrado", "not_found");

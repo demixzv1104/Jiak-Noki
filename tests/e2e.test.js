@@ -44,14 +44,14 @@ const test = async (name, fn) => { try { await fn(); n++; console.log("  ok  " +
     }
   });
   await test("HUD: Comenzar, Ver más, juegos destacados, notificaciones y ver clasificación funcionan", async () => {
-    await page.click('.hero a.btn'); await page.waitForFunction(() => location.hash === "#/juegos"); await page.goBack(); await page.waitForSelector(".hud");
+    await page.click('.hero a.btn'); await page.waitForFunction(() => location.hash === "#/aprender"); await page.goBack(); await page.waitForSelector(".hud");
     await page.click('[data-act="notif"]'); assert.strictEqual(await page.isVisible("#notif-pop"), true);
     await page.keyboard.press("Escape"); assert.strictEqual(await page.isVisible("#notif-pop"), false);
     await page.click('.game-tile[href="#/juegos/memorama"]'); await page.waitForSelector('[data-act="g-start"]'); await page.goBack(); await page.waitForSelector(".hud"); await waitIdle();
     await page.click('a[href="#/clasificacion"]'); await page.waitForSelector("#board-body .rows"); await page.goBack();
   });
   await test("no hay botones ni enlaces sin función (todo botón tiene acción, envía un formulario o es una opción)", async () => {
-    for (const hash of ["#/inicio", "#/perfil", "#/juegos", "#/clasificacion", "#/conocimiento", "#/ajustes", "#/informacion", "#/juegos/vocabulario"]) {
+    for (const hash of ["#/inicio", "#/aprender", "#/aprender/u1-alfabeto", "#/aprender/diccionario", "#/aprender/progreso", "#/perfil", "#/juegos", "#/clasificacion", "#/conocimiento", "#/ajustes", "#/informacion", "#/juegos/vocabulario"]) {
       await page.goto(base + "/" + hash); await page.waitForSelector("#view h1"); await waitIdle();
       const dead = await page.$$eval("#app button, #app a", (els) => els.filter((e) => e.tagName === "A" ? !e.getAttribute("href") || e.getAttribute("href") === "#"
         : !(e.dataset.act || e.dataset.opt || e.dataset.card || e.dataset.board || e.dataset.set || e.dataset.av || e.type === "submit")).map((e) => e.outerHTML.slice(0, 80)));
@@ -117,6 +117,85 @@ const test = async (name, fn) => { try { await fn(); n++; console.log("  ok  " +
     assert.strictEqual(JSON.stringify(db.prepare("SELECT * FROM ratings").all()) + JSON.stringify(db.prepare("SELECT total_xp FROM xp_accounts").all()), before);
   });
 
+  console.log("Aprender Jiak Noki");
+  await test("curso: unidades visibles, solo la 1 desbloqueada; lección pendiente explica el motivo", async () => {
+    await page.goto(base + "/#/aprender"); await page.waitForSelector(".units");
+    assert.strictEqual((await page.$$(".unit.locked")).length, 4);
+    assert.match(await page.textContent(".learn-head"), /Avance del curso/);
+    await page.click('a.lesson[href="#/aprender/u1-que-es"]'); await page.waitForSelector(".stepper");
+    await shot("08-leccion-presentacion");
+  });
+  await test("lecciones de lectura: explicación con fuentes, ejemplos documentados y «Marcar como leída»; se desbloquea la unidad 2", async () => {
+    for (const id of ["u1-que-es", "u1-alfabeto", "u1-vocales-consonantes", "u1-escritura"]) {
+      await page.goto(base + "/#/aprender/" + id); await page.waitForSelector(".stepper");
+      await page.click('[data-act="l-step"][data-step="1"]'); await page.waitForSelector(".refs");
+      assert.match(await page.textContent(".refs"), /INALI|Universidad de Sonora|Diccionario/);
+      await page.click('[data-act="l-step"][data-step="2"]'); await page.waitForSelector('[data-act="l-study"]');
+      if (id === "u1-alfabeto") await shot("09-leccion-ejemplos");
+      await page.click('[data-act="l-study"]'); await page.waitForSelector(".banner");
+    }
+    await page.goto(base + "/#/aprender"); await page.waitForSelector(".units");
+    assert.strictEqual((await page.$$(".unit.locked")).length, 3);
+    await shot("10-curso");
+  });
+  await test("lección de vocabulario: tarjetas con fuente, estado y «pronunciación pendiente»; práctica con tarjetas; evaluación aprobada la completa", async () => {
+    await page.goto(base + "/#/aprender/u2-colores"); await page.waitForSelector(".stepper");
+    await page.click('[data-act="l-step"][data-step="1"]'); await page.click('[data-act="l-step"][data-step="2"]'); await page.waitForSelector(".wcard");
+    const cards = await page.$$eval(".wcard", (els) => els.map((e) => e.textContent));
+    assert.ok(cards.length === 6 && cards.every((t) => /Fuente:/.test(t) && /Pronunciación pendiente/.test(t) && /Documentado/.test(t)));
+    await shot("11-palabras-nuevas");
+    await page.click('[data-act="l-study"]'); await page.waitForSelector(".flash");
+    await page.click('[data-act="l-flip"]'); await page.waitForSelector(".flash .wmean"); await page.click('[data-act="l-next-card"]');
+    await shot("12-practica-tarjetas");
+    await page.click('[data-act="l-step"][data-step="4"]'); await page.click('a[href="#/juegos/vocabulario/u2-colores"]');
+    await page.waitForSelector('[data-act="g-start"]'); assert.match(await page.textContent("#view h1"), /Evaluación: Colores/);
+    await page.click('[data-act="g-start"]'); await page.waitForSelector(".opt");
+    const rid = db.prepare("SELECT id FROM rounds WHERE lesson_id='u2-colores' AND status='in_progress'").get().id;
+    const keys = db.prepare("SELECT correct_content_id k FROM round_challenges WHERE round_id=? ORDER BY position").all(rid).map((r) => r.k);
+    for (let i = 0; i < keys.length; i++) {
+      await page.waitForSelector('.opt:not([disabled])'); await page.click('[data-opt="' + (i === 0 ? (await page.$$eval(".opt", (els, k) => els.map((e) => e.dataset.opt).find((x) => x !== String(k)), keys[0])) : keys[i]) + '"]');
+      await page.waitForSelector(".explain"); if (i === 0) { assert.match(await page.textContent(".explain"), /Fuente:/); await shot("13-explicacion-respuesta"); }
+      await page.click('[data-act="g-next"]');
+    }
+    await page.waitForSelector(".big-score"); const txt = await page.textContent(".game .panel");
+    assert.match(txt, /Lección completada/); assert.match(txt, /Para repasar/);
+    await shot("14-resultado-leccion");
+    assert.ok(db.prepare("SELECT completed_at FROM lesson_progress WHERE lesson_id='u2-colores'").get().completed_at);
+  });
+  await test("repaso, diccionario y progreso: la palabra fallada aparece; búsqueda funciona; errores frecuentes listados", async () => {
+    await page.goto(base + "/#/aprender"); await page.waitForSelector('a[href="#/juegos/vocabulario/repaso"]');
+    await page.click('a[href="#/juegos/vocabulario/repaso"]'); await page.waitForSelector('[data-act="g-start"]'); await page.click('[data-act="g-start"]'); await page.waitForSelector(".opt");
+    await page.goto(base + "/#/aprender/diccionario"); await page.waitForSelector("#gl-list .wcard");
+    const n = (await page.$$("#gl-list .wcard")).length; await page.fill("#gl-q", "azul"); await page.waitForFunction((x) => document.querySelectorAll("#gl-list .wcard").length < x, n);
+    assert.match(await page.textContent("#gl-list"), /toloko/); await shot("15-diccionario");
+    await page.goto(base + "/#/aprender/progreso"); await page.waitForSelector("#lp .tiles");
+    assert.match(await page.textContent("#lp"), /Errores frecuentes/); assert.match(await page.textContent("#lp"), /Completaste/);
+    await shot("16-progreso-aprendizaje");
+  });
+  await test("escritura real: botón para insertar saltillo y pista de vocal larga", async () => {
+    await page.goto(base + "/#/juegos/escritura"); await page.waitForSelector('[data-act="g-start"]'); await page.click('[data-act="g-start"]'); await page.waitForSelector("#w-in");
+    assert.match(await page.textContent(".q-label"), /Escribe en Jiak noki/);
+    await page.click('[data-act="ins-glottal"]'); assert.strictEqual(await page.inputValue("#w-in"), "'");
+    const rid = db.prepare("SELECT id FROM rounds WHERE modality_id='escritura' AND status='in_progress'").get().id;
+    const w = db.prepare("SELECT i.label FROM round_challenges c JOIN content_items i ON i.id=c.content_id WHERE c.round_id=? AND c.position=0").get(rid).label;
+    await page.fill("#w-in", w.toUpperCase()); await page.click('#w-form button[type="submit"]'); await page.waitForSelector(".fb.ok");
+    await shot("17-escritura-real");
+  });
+  await test("revisión: oculta a aprendices; un revisor puede cambiar el estado con nota", async () => {
+    await page.goto(base + "/#/revision"); await page.waitForSelector("#view h1"); assert.match(await page.textContent("#view"), /solo para revisores/);
+    assert.strictEqual(await page.$('.nav a[data-k="revision"]'), null);
+    db.prepare("UPDATE users SET role='reviewer' WHERE email='tuzaki@example.com'").run();
+    await page.goto(base + "/#/inicio"); await page.reload(); await page.waitForSelector('.nav a[data-k="revision"]');
+    await page.click('.nav a[data-k="revision"]'); await page.waitForSelector(".rv-item");
+    assert.strictEqual((await page.$$(".rv-item")).length, 4);
+    await page.click('[data-act="rv-save"]'); await page.waitForSelector(".rv-item .form-error");
+    const key = await page.getAttribute('[data-act="rv-save"]', "data-key");
+    await page.fill("#rn-" + key, "Revisado en prueba automática"); await page.selectOption("#rs-" + key, "pendiente_hablante"); await page.click('[data-act="rv-save"][data-key="' + key + '"]');
+    await page.waitForSelector(".rv-item .form-ok"); await shot("18-revision");
+    assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM lexicon_reviews").get().n, 1);
+    db.prepare("UPDATE users SET role='learner' WHERE email='tuzaki@example.com'").run();
+  });
+
   console.log("Clasificación, perfil y ajustes");
   await test("clasificación: selector de modalidad, filas demo marcadas, posición propia, estadísticas y evolución", async () => {
     await page.goto(base + "/#/clasificacion/memorama"); await page.waitForSelector("#board-body .rows");
@@ -157,13 +236,14 @@ const test = async (name, fn) => { try { await fn(); n++; console.log("  ok  " +
   for (const [name, vp] of [["movil", { width: 390, height: 844 }], ["tableta", { width: 820, height: 1180 }]]) {
     await test(name + ": sin desplazamiento horizontal en las vistas principales", async () => {
       await page.setViewportSize(vp);
-      for (const hash of ["#/inicio", "#/juegos", "#/clasificacion", "#/perfil", "#/juegos/memorama", "#/ajustes"]) {
+      for (const hash of ["#/inicio", "#/aprender", "#/aprender/u2-colores", "#/juegos", "#/clasificacion", "#/perfil", "#/juegos/memorama", "#/ajustes"]) {
         await page.goto(base + "/" + hash); await page.waitForSelector("#view h1"); await waitIdle();
         if (hash === "#/juegos/memorama") { await page.click('[data-act="g-start"]'); await page.waitForSelector(".cards"); }
+        if (hash === "#/aprender/u2-colores") { await page.click('[data-act="l-step"][data-step="1"]'); await page.click('[data-act="l-step"][data-step="2"]'); await page.waitForSelector(".wcard"); }
         const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); assert.ok(over <= 1, hash + " desborda " + over + "px");
         const small = await page.$$eval("#app button:not(.card), #app a.btn, .nav a", (els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 38; }).map((e) => e.textContent.trim().slice(0, 20)));
         assert.deepStrictEqual(small, [], hash + " objetivos táctiles < 38px");
-        if (["#/inicio", "#/juegos/memorama", "#/clasificacion"].includes(hash)) await shot("07-" + name + "-" + hash.replace(/[#/]/g, "_"));
+        if (["#/inicio", "#/aprender", "#/juegos/memorama", "#/clasificacion"].includes(hash)) await shot("07-" + name + "-" + hash.replace(/[#/]/g, "_"));
       }
     });
   }

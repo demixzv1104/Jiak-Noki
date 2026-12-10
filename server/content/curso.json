@@ -1,0 +1,478 @@
+{
+ "version": 1,
+ "unidades": [
+  {
+   "id": "u1",
+   "title": "Primer acercamiento",
+   "desc": "Conoce la lengua y cómo se escribe.",
+   "lessons": [
+    {
+     "id": "u1-que-es",
+     "title": "¿Qué es el Jiak Noki?",
+     "type": "lectura",
+     "intro": "Jiak noki es el nombre de la lengua del pueblo yaqui.",
+     "explanation": [
+      "El Instituto Nacional de Lenguas Indígenas (INALI) registra esta lengua como «Jiak noki (yaqui)» y publicó una norma oficial para escribirla.",
+      "La Universidad de Sonora publicó en 2016 un diccionario de bolsillo Jiak noki–español y español–Jiak noki, elaborado con la participación de hablantes.",
+      "En este curso, cada palabra indica de qué fuente proviene y si ya fue revisada por un hablante."
+     ],
+     "entries": [],
+     "examples": [],
+     "evalModality": null,
+     "pendingReason": null,
+     "refs": [
+      {
+       "source": "inali-norma",
+       "ref": "portada"
+      },
+      {
+       "source": "dicc-unison-2016",
+       "ref": "portada, pp. 5–6"
+      }
+     ]
+    },
+    {
+     "id": "u1-alfabeto",
+     "title": "El alfabeto",
+     "type": "lectura",
+     "intro": "El alfabeto del Jiak noki tiene 5 vocales y 15 consonantes.",
+     "explanation": [
+      "Vocales: a, e, i, o, u.",
+      "Consonantes: b, bw, ch, j, k, l, m, n, p, r, s, t, w, y y el saltillo (').",
+      "bw y ch son una sola consonante aunque se escriban con dos letras.",
+      "La norma y el diccionario coinciden en este alfabeto."
+     ],
+     "entries": [],
+     "examples": [
+      "maaso",
+      "bwia",
+      "choki",
+      "chuu'u"
+     ],
+     "evalModality": null,
+     "pendingReason": null,
+     "refs": [
+      {
+       "source": "inali-norma",
+       "ref": "secc. 2, pp. 61–63"
+      },
+      {
+       "source": "dicc-unison-2016",
+       "ref": "pp. 21–25"
+      }
+     ]
+    },
+    {
+     "id": "u1-vocales-consonantes",
+     "title": "Vocales y consonantes",
+     "type": "lectura",
+     "intro": "Algunas vocales y consonantes se escriben dobles.",
+     "explanation": [
+      "Vocales largas: se escriben dobles (aa, ee, ii, oo, uu), como en maaso «venado».",
+      "Las vocales simples aparecen en cualquier posición; las largas no.",
+      "Consonantes dobles (geminadas): solo aparecen entre vocales, dentro de la palabra. Todas pueden duplicarse excepto la r."
+     ],
+     "entries": [],
+     "examples": [
+      "maaso",
+      "naamu",
+      "seewa",
+      "teeka"
+     ],
+     "evalModality": null,
+     "pendingReason": null,
+     "refs": [
+      {
+       "source": "inali-norma",
+       "ref": "pp. 61, 64, 66"
+      },
+      {
+       "source": "dicc-unison-2016",
+       "ref": "p. 22, p. 25"
+      }
+     ]
+    },
+    {
+     "id": "u1-escritura",
+     "title": "Introducción a la escritura",
+     "type": "lectura",
+     "intro": "Tres reglas básicas para escribir correctamente.",
+     "explanation": [
+      "El saltillo (una pausa breve en la garganta) se escribe con apóstrofo. La norma del INALI lo llama chu'aria y usa el apóstrofo recto ('); el diccionario imprime el tipográfico (’). En la app ambos se aceptan como el mismo signo.",
+      "El acento no se escribe en Jiak noki (según el diccionario).",
+      "Los nombres propios, lugares e instituciones se escriben con mayúscula inicial (según la norma)."
+     ],
+     "entries": [],
+     "examples": [
+      "chuu'u",
+      "kaba'i",
+      "taa'a"
+     ],
+     "evalModality": null,
+     "pendingReason": null,
+     "refs": [
+      {
+       "source": "inali-norma",
+       "ref": "p. 63; secc. 7, p. 84"
+      },
+      {
+       "source": "dicc-unison-2016",
+       "ref": "p. 21, nota 3; p. 25"
+      }
+     ]
+    },
+    {
+     "id": "u1-sonidos",
+     "title": "Reconocimiento de sonidos",
+     "type": "pendiente",
+     "intro": "Escuchar cómo suena cada letra.",
+     "explanation": [],
+     "entries": [],
+     "examples": [],
+     "evalModality": null,
+     "pendingReason": "Requiere grabaciones de hablantes competentes con autorización de uso. Aún no hay audios disponibles.",
+     "refs": []
+    }
+   ]
+  },
+  {
+   "id": "u2",
+   "title": "Primeras palabras",
+   "desc": "Saludos, familia, objetos y colores.",
+   "lessons": [
+    {
+     "id": "u2-saludos",
+     "title": "Saludos y expresiones cotidianas",
+     "type": "vocabulario",
+     "intro": "Expresiones para saludar, agradecer y responder.",
+     "explanation": [
+      "Aprende estas expresiones documentadas en las fuentes. Algunas tienen más de una forma registrada."
+     ],
+     "entries": [
+      "gracias",
+      "adios",
+      "como-estas",
+      "si",
+      "no",
+      "saludo"
+     ],
+     "examples": [],
+     "evalModality": "vocabulario",
+     "pendingReason": null,
+     "refs": []
+    },
+    {
+     "id": "u2-familia",
+     "title": "Personas y familia",
+     "type": "vocabulario",
+     "intro": "Cómo se nombra a la familia y a las personas.",
+     "explanation": [
+      "En Jiak noki, algunos términos de parentesco cambian según quién habla: no es lo mismo la abuela de un hombre que la de una mujer.",
+      "Fíjate en la explicación de cada palabra."
+     ],
+     "entries": [
+      "madre",
+      "padre",
+      "hijo-de-mujer",
+      "hija-de-hombre",
+      "hermano",
+      "hermana",
+      "abuela",
+      "abuelo-de-hombre",
+      "abuelo-de-mujer",
+      "nino",
+      "mujer",
+      "hombre",
+      "persona",
+      "gente",
+      "yoeme"
+     ],
+     "examples": [],
+     "evalModality": "vocabulario",
+     "pendingReason": null,
+     "refs": []
+    },
+    {
+     "id": "u2-objetos",
+     "title": "Objetos comunes",
+     "type": "vocabulario",
+     "intro": "Objetos de la casa y de uso diario.",
+     "explanation": [],
+     "entries": [
+      "casa",
+      "olla",
+      "cuchillo",
+      "sombrero",
+      "ropa",
+      "silla",
+      "papel",
+      "libro"
+     ],
+     "examples": [],
+     "evalModality": "vocabulario",
+     "pendingReason": null,
+     "refs": []
+    },
+    {
+     "id": "u2-colores",
+     "title": "Colores",
+     "type": "vocabulario",
+     "intro": "Los colores básicos.",
+     "explanation": [
+      "Varios colores tienen más de una forma escrita en el diccionario (por ejemplo, chukui, chukuli y chukuri «negro»). En la escritura se acepta cualquiera de las formas registradas."
+     ],
+     "entries": [
+      "blanco",
+      "negro",
+      "rojo",
+      "amarillo",
+      "azul",
+      "verde"
+     ],
+     "examples": [],
+     "evalModality": "vocabulario",
+     "pendingReason": null,
+     "refs": []
+    }
+   ]
+  },
+  {
+   "id": "u3",
+   "title": "Nuestro entorno",
+   "desc": "Animales, naturaleza, paisaje y alimentos.",
+   "lessons": [
+    {
+     "id": "u3-animales",
+     "title": "Animales",
+     "type": "vocabulario",
+     "intro": "Animales del entorno.",
+     "explanation": [],
+     "entries": [
+      "venado",
+      "perro",
+      "gato",
+      "caballo",
+      "coyote",
+      "pajaro",
+      "vibora",
+      "pez",
+      "vaca",
+      "conejo",
+      "liebre",
+      "raton",
+      "cascabel"
+     ],
+     "examples": [],
+     "evalModality": "vocabulario",
+     "pendingReason": null,
+     "refs": []
+    },
+    {
+     "id": "u3-naturaleza",
+     "title": "Naturaleza",
+     "type": "vocabulario",
+     "intro": "El cielo, el clima y las plantas.",
+     "explanation": [],
+     "entries": [
+      "sol",
+      "luna",
+      "estrella",
+      "cielo",
+      "nube",
+      "lluvia",
+      "viento",
+      "flor",
+      "fuego"
+     ],
+     "examples": [],
+     "evalModality": "vocabulario",
+     "pendingReason": null,
+     "refs": []
+    },
+    {
+     "id": "u3-paisaje",
+     "title": "Agua, tierra y paisaje",
+     "type": "vocabulario",
+     "intro": "El paisaje: cerros, monte, tierra y agua.",
+     "explanation": [],
+     "entries": [
+      "cerro",
+      "monte",
+      "tierra",
+      "piedra",
+      "rio",
+      "mar",
+      "agua"
+     ],
+     "examples": [],
+     "evalModality": "vocabulario",
+     "pendingReason": null,
+     "refs": []
+    },
+    {
+     "id": "u3-alimentos",
+     "title": "Alimentos y elementos cotidianos",
+     "type": "vocabulario",
+     "intro": "Alimentos básicos.",
+     "explanation": [
+      "Dos palabras de esta lección (tortilla y frijol) tienen formas distintas dentro del mismo diccionario y están en revisión: puedes estudiarlas, pero no se evalúan todavía."
+     ],
+     "entries": [
+      "maiz",
+      "elote",
+      "frijol",
+      "tortilla",
+      "carne",
+      "sal"
+     ],
+     "examples": [],
+     "evalModality": "vocabulario",
+     "pendingReason": null,
+     "refs": []
+    }
+   ]
+  },
+  {
+   "id": "u4",
+   "title": "Construcción de expresiones",
+   "desc": "Palabras relacionadas y primeras expresiones.",
+   "lessons": [
+    {
+     "id": "u4-relacionadas",
+     "title": "Palabras relacionadas",
+     "type": "vocabulario",
+     "intro": "Palabras que se relacionan entre sí por su significado o su forma.",
+     "explanation": [
+      "Cada palabra indica con cuál de las anteriores se relaciona. Estas relaciones están registradas en las fuentes; no se deducen reglas gramaticales."
+     ],
+     "entries": [
+      "ili-uusi",
+      "jo'ara",
+      "saai",
+      "saila",
+      "waai",
+      "allea",
+      "saludar",
+      "verde-obscuro",
+      "verde-claro",
+      "anaranjado"
+     ],
+     "examples": [],
+     "evalModality": "vocabulario",
+     "pendingReason": null,
+     "refs": []
+    },
+    {
+     "id": "u4-expresiones",
+     "title": "Expresiones sencillas",
+     "type": "pendiente",
+     "intro": "Expresiones de la vida diaria.",
+     "explanation": [],
+     "entries": [],
+     "examples": [],
+     "evalModality": null,
+     "pendingReason": "Las fuentes consultadas incluyen pocas expresiones completas. Se necesitan expresiones documentadas o validadas por hablantes.",
+     "refs": []
+    },
+    {
+     "id": "u4-frases",
+     "title": "Comprensión de frases",
+     "type": "pendiente",
+     "intro": "Entender frases cortas.",
+     "explanation": [],
+     "entries": [],
+     "examples": [],
+     "evalModality": null,
+     "pendingReason": "No hay frases de ejemplo validadas en las fuentes consultadas. No se inventarán.",
+     "refs": []
+    },
+    {
+     "id": "u4-estructuras",
+     "title": "Reconocimiento de estructuras",
+     "type": "pendiente",
+     "intro": "Cómo se forman las oraciones.",
+     "explanation": [],
+     "entries": [],
+     "examples": [],
+     "evalModality": null,
+     "pendingReason": "Requiere una explicación gramatical respaldada (por ejemplo, el programa de la SEP, que no se pudo consultar) y revisión de un docente o hablante.",
+     "refs": []
+    }
+   ]
+  },
+  {
+   "id": "u5",
+   "title": "Comprensión y escritura",
+   "desc": "Practica con todo lo aprendido.",
+   "lessons": [
+    {
+     "id": "u5-escuchar",
+     "title": "Escuchar palabras",
+     "type": "pendiente",
+     "intro": "Reconocer palabras al oírlas.",
+     "explanation": [],
+     "entries": [],
+     "examples": [],
+     "evalModality": null,
+     "pendingReason": "Requiere grabaciones auténticas y autorizadas.",
+     "refs": []
+    },
+    {
+     "id": "u5-expresiones",
+     "title": "Reconocer expresiones",
+     "type": "practica",
+     "intro": "Practica las expresiones aprendidas.",
+     "explanation": [
+      "Identifica el significado de cada expresión."
+     ],
+     "entries": [],
+     "examples": [],
+     "evalModality": "expresiones",
+     "pendingReason": null,
+     "refs": []
+    },
+    {
+     "id": "u5-completar",
+     "title": "Completar palabras",
+     "type": "pendiente",
+     "intro": "Completar letras que faltan.",
+     "explanation": [],
+     "entries": [],
+     "examples": [],
+     "evalModality": null,
+     "pendingReason": "Ejercicio en desarrollo.",
+     "refs": []
+    },
+    {
+     "id": "u5-escribir",
+     "title": "Escribir vocabulario",
+     "type": "practica",
+     "intro": "Escribe en Jiak noki la palabra que corresponde a cada significado.",
+     "explanation": [
+      "Se revisa la ortografía según la norma: vocales dobles, saltillo y letras.",
+      "Se aceptan las formas registradas en las fuentes."
+     ],
+     "entries": [],
+     "examples": [],
+     "evalModality": "escritura",
+     "pendingReason": null,
+     "refs": []
+    },
+    {
+     "id": "u5-repaso",
+     "title": "Repasar unidades anteriores",
+     "type": "practica",
+     "intro": "Repasa las palabras que más necesitas practicar.",
+     "explanation": [
+      "La app elige primero las palabras que fallaste o que toca repasar."
+     ],
+     "entries": [],
+     "examples": [],
+     "evalModality": "repaso",
+     "pendingReason": null,
+     "refs": []
+    }
+   ]
+  }
+ ]
+}

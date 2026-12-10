@@ -1,27 +1,70 @@
-# Contenido lingüístico y cultural
+# Contenido lingüístico: banco central y curso
 
-## Estado actual
+## Fuentes y criterios
 
-**Todo el contenido de la aplicación es de demostración.** Nada de lo que se muestra es lengua yaqui verificada.
-
-| Banco | Archivo | Qué contiene |
+| Fuente | Uso en la app | Estado |
 |---|---|---|
-| `vocabulario` | `server/content.js` | 24 marcadores «Palabra demo NN» emparejados al azar con palabras en español. Lo usan Vocabulario, Memorama y Escritura. |
-| `expresiones` | `server/content.js` | 16 marcadores «Expresión demo NN» con usos comunicativos en español (saludar, agradecer…). |
-| `auditivo` | `server/content.js` | 16 «Clip demo NN» con **tonos sintéticos** generados en el navegador. No son grabaciones ni pronunciaciones. |
+| Diccionario yaqui de bolsillo. Jiak noki–español / Español–Jiak noki (UNISON, 2016) | Vocabulario, significados y páginas de referencia | Consultado. Sin licencia abierta (D.R. ©): se citan entradas puntuales, no se copia el diccionario |
+| Norma de escritura de la lengua Jiak noki (yaqui), INALI | Alfabeto, reglas de escritura y algunas palabras | Consultada |
+| Programa de Lengua Yaqui, SEP (lmli_pe_00011) | — | **No consultado**: el servidor respondió con error |
 
-Elementos provisionales de la interfaz:
-- **«Jaisiuwa»** y **«Jiak Noki»:** son provisionales hasta contar con validación lingüística.
-- **Emblema:** es un diseño gráfico propio del proyecto, no un símbolo tradicional.
-- **Silueta del fondo:** es neutra y no reproduce indumentaria ceremonial.
-- **Sección Conocimiento:** no publica textos culturales; solo muestra la estructura, marcada como «Pendiente de validación».
+Reglas que sigue la app:
+- **Sin invención:** no se inventan palabras, traducciones, frases, gramática ni pronunciaciones.
+- **Discrepancias:** cuando las fuentes difieren, la entrada queda **En revisión**, no se elige una forma y no se evalúa en los juegos.
+- **Variantes:** las formas alternativas registradas en una fuente se guardan y se aceptan en Escritura.
+- **Saltillo:** se escribe con apóstrofo recto ('), según la norma del INALI. Al escribir también se acepta el tipográfico (’), que es el mismo signo.
 
-## Cómo sustituir el contenido
+## Banco central (`server/content/lexico.json` → tabla `content_items`, banco `lexico`)
 
-1. **Revisión:** obtener el contenido de hablantes o de fuentes verificables, con permiso de uso.
-2. **Carga:** cargarlo en la tabla `content_items`, con `modality_id` (banco), `label` (forma en yaqui), `meaning` (significado), `difficulty` (de 800 a 1400 aprox., misma escala que el rating), `media` (ruta del audio) e `is_demo = 0`.
-3. **Audio real:** guardar los archivos en `public/audio/` con `media = "audio:/audio/archivo.mp3"`, y adaptar `playTones()` en `public/app.js` para reproducir el archivo con `<audio>`. La CSP ya permite `media-src 'self'`.
-4. **Escritura:** hoy el usuario escribe el significado en español de una palabra demo. Con contenido real, hay que invertir la dirección: mostrar el significado y pedir la forma en yaqui. Para eso, cambiar en `services.js` (función `checkWriting`) el campo comparado de `meaning` a `label`, y definir con hablantes la tolerancia ortográfica.
-5. **Retiro del demo:** quitar los marcadores demo (`DELETE FROM content_items WHERE is_demo = 1`) solo cuando no haya rondas en curso que los usen.
+Cada entrada tiene: identificador (`key`), palabra, variantes, significado, categoría gramatical, tema, lección, tipo (palabra o expresión), dificultad, contexto, ejemplo y su traducción, audio (URL y estado de autorización), pictograma, fuentes con su referencia de página, estado de validación, observaciones y palabras relacionadas.
 
-La siembra automática (`server/db.js`) solo inserta un banco si está vacío: nunca duplica ni reemplaza contenido existente.
+| Estado | Se muestra como | ¿Se usa en juegos? |
+|---|---|---|
+| `verificado_documental` | Documentado · falta validación de hablante | Sí |
+| `validado_hablante` | Validado por hablante | Sí |
+| `pendiente_hablante` | Pendiente de validación | No |
+| `en_revision` | En revisión (con la discrepancia visible) | No |
+| `no_aprobado` | (oculto al alumnado) | No |
+
+**Ampliar el vocabulario no requiere tocar los juegos.** Agrega entradas a `lexico.json` con un `key` nuevo y reinicia el servidor. La siembra solo inserta claves nuevas y **nunca sobrescribe** una entrada existente, así que se conservan las decisiones de los revisores. Los juegos toman automáticamente las entradas aprobadas.
+
+## Conexión con los juegos
+
+| Modalidad | Contenido | Cómo funciona |
+|---|---|---|
+| Vocabulario | Palabras aprobadas | Palabra en Jiak noki → elegir significado (con pictograma cuando aplica). Tras responder, muestra variantes, contexto, estado y fuente |
+| Memorama | Palabras aprobadas | Une cada palabra con su significado; nunca coloca dos significados que se traslapen en el mismo tablero |
+| Expresiones | Expresiones aprobadas | Expresión → significado, con explicación tras responder |
+| Escritura | Palabras aprobadas | Significado en español → escribir en Jiak noki. Valida letras, vocales dobles y saltillo; acepta solo formas registradas. Pistas: «revisa el saltillo», «revisa las vocales largas» |
+| Duelo auditivo | Entradas con **audio autorizado** | Hoy no hay ninguno, así que usa tonos de prueba marcados como tales. Con 4 o más grabaciones autorizadas cambia solo al contenido real |
+
+## Agregar audios auténticos
+
+1. Obtén la grabación de un hablante competente, con autorización de uso por escrito.
+2. Guarda el archivo en `public/audio/` (mp3, m4a, ogg o wav; nombre sin espacios, por ejemplo `maaso.mp3`).
+3. En la entrada, pon `audio_url = "/audio/maaso.mp3"` y `audio_status = "autorizado"`, en la base de datos o en `lexico.json` para entradas nuevas.
+4. La tarjeta de la palabra muestra el botón «Escuchar» y la palabra entra al Duelo auditivo.
+
+## Revisión por docentes o hablantes
+
+1. Crea la cuenta del revisor en la app.
+2. Asígnale el rol: `node --no-warnings server/cli.js set-role correo@ejemplo.com reviewer`.
+3. El revisor verá la sección **Revisión**. Ahí puede filtrar por estado y cambiarlo (por ejemplo, a «Validado por hablante» o «No aprobado»). Para aprobar, retirar o enviar a revisión debe escribir una nota.
+4. Cada decisión queda en `lexicon_reviews`, una bitácora que solo admite inserciones, con el nombre del revisor, la fecha, el estado anterior y el nuevo.
+
+## Curso «Aprender Jiak Noki» (`server/content/curso.json`)
+
+Son 5 unidades. Cada lección es de lectura, de vocabulario, de práctica o está pendiente. Las de vocabulario siguen estos pasos: presentación → explicación → palabras nuevas (tarjetas) → práctica con tarjetas → evaluación (un juego con las palabras de la lección; se aprueba con 60 %) → resultados y repaso de errores.
+
+**Desbloqueo:** una unidad se abre al completar todas las lecciones disponibles de la anterior.
+
+## Progreso y repaso
+
+- **Progreso educativo:** se guarda en `lesson_progress`, `word_progress` y `learning_events`. Es independiente del rating; la XP y el rating se siguen calculando con el motor existente.
+- **Repetición espaciada (cajas de Leitner):**
+  - Un error devuelve la palabra a la caja 0, para repasarla ya.
+  - Cada acierto la sube de caja; los intervalos son 1, 3, 7, 14 y 30 días.
+  - Las palabras dominadas vuelven cada 30 días y nunca desaparecen.
+  - Una palabra cuenta como «aprendida» desde la caja 2.
+
+Lo que falta validar está en [VALIDACION-PENDIENTE.md](VALIDACION-PENDIENTE.md).

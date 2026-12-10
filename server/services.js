@@ -6,7 +6,8 @@ const S = require("./security.js");
 const ratingStore = require("./ratingStore.js");
 const xpStore = require("./xpStore.js");
 const { HttpError } = S;
-const { MODALITIES } = require("./modalities.js");
+const { MODALITIES, APPROVED, STATUSES } = require("./modalities.js");
+const learningStore = require("./learningStore.js");
 
 const band = (d) => (d < 1000 ? "Básica" : d < 1200 ? "Media" : "Alta");
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -86,7 +87,7 @@ function createServices(db, opts = {}) {
     const u = db.prepare("SELECT u.email, p.display_name AS displayName, p.avatar_key AS avatarKey, u.created_at AS createdAt FROM users u JOIN profiles p ON p.user_id=u.id WHERE u.id=?").get(userId);
     const acc = xpStore.getAccount(db, userId), lv = eng.levelInfo(acc.total, cfg), st = xpStore.getStreak(db, userId);
     return {
-      account: { email: u.email, createdAt: u.createdAt },
+      account: { email: u.email, createdAt: u.createdAt, role: (db.prepare("SELECT role FROM users WHERE id=?").get(userId) || {}).role || "learner" },
       profile: { displayName: u.displayName, avatarKey: u.avatarKey },
       xp: { total: acc.total, level: lv.level, xpIntoLevel: lv.xpIntoLevel, xpForNext: lv.xpForNext },
       streak: st,
@@ -103,30 +104,48 @@ function createServices(db, opts = {}) {
 
   /* ===================== Rondas (autoridad del servidor) =====================
      Tipos: 'choice' (vocabulario, auditivo, expresiones), 'memory' (memorama), 'writing' (escritura).
+     Contenido: banco central 'lexico' (solo entradas aprobadas). Si no alcanza, contenido de demostración marcado.
      El servidor guarda las respuestas correctas; el navegador solo recibe lo necesario para jugar. */
   function modDef(m) {
     const def = MODALITIES[m], r = db.prepare("SELECT id FROM modalities WHERE id=? AND active=1").get(m);
     if (!def || !r) throw new HttpError(400, "Modalidad no disponible", "validation");
     return def;
   }
-  const bankItems = (bank) => db.prepare("SELECT id, label, meaning, difficulty, media FROM content_items WHERE modality_id=?").all(bank);
+  const ITEM_COLS = "id, label, meaning, difficulty, media, modality_id AS bank, entry_key AS key, kind, lesson_id AS lesson, audio_url AS audioUrl, audio_status AS audioStatus, image_key AS image";
+  const bankItems = (bank) => db.prepare("SELECT " + ITEM_COLS + " FROM content_items WHERE modality_id=?").all(bank);
+  const approvedItems = () => db.prepare("SELECT " + ITEM_COLS + " FROM content_items WHERE modality_id='lexico' AND status IN (" + APPROVED.map(() => "?").join(",") + ")").all(...APPROVED);
   const nearest = (items, target) => items.slice().sort((a, b) => Math.abs(a.difficulty - target) - Math.abs(b.difficulty - target));
-  // Elige n elementos distintos cercanos al rating (aleatorio entre los 3 más cercanos en cada paso).
-  function pickItems(items, rating, n) {
-    const used = new Set(), out = [];
-    for (let i = 0; i < n; i++) {
-      const pool = nearest(items.filter((x) => !used.has(x.id)), rating);
+  // Dos significados «se traslapan» si comparten una palabra significativa (p. ej. «niño, hijo» y «bebé, niño»): no pueden ser opciones juntas.
+  const tokens = (m) => new Set(String(m).toLocaleLowerCase("es").split(/[^a-záéíóúüñ]+/).filter((t) => t.length >= 4));
+  const overlaps = (a, b) => { const tb = tokens(b.meaning); for (const t of tokens(a.meaning)) if (tb.has(t)) return true; return a.label === b.label; };
+  // Elige n elementos distintos cercanos al rating (aleatorio entre los 3 más cercanos), sin significados que se traslapen.
+  function pickItems(items, rating, n, already) {
+    const out = (already || []).slice();
+    while (out.length < n) {
+      const pool = nearest(items.filter((x) => !out.some((o) => o.id === x.id || overlaps(o, x))), rating);
       if (!pool.length) break;
-      const it = rnd(pool.slice(0, 3)); used.add(it.id); out.push(it);
+      out.push(rnd(pool.slice(0, 3)));
     }
     return out;
   }
+  function poolFor(def, lexOnly) {
+    let lex = approvedItems().filter((x) => (lexOnly ? true : def.kinds.includes(x.kind)));
+    if (def.requiresAudio) lex = lex.filter((x) => x.audioUrl && x.audioStatus === "autorizado");     // solo grabaciones con autorización de uso
+    return lex;
+  }
   const loadChallenges = (id) => db.prepare(`SELECT c.position, c.options_json, c.correct_content_id, c.chosen_content_id, c.is_correct, c.difficulty, c.answered_at, c.answer_text,
-      i.label, i.meaning, i.media FROM round_challenges c JOIN content_items i ON i.id=c.content_id WHERE c.round_id=? ORDER BY c.position`).all(id);
+      i.label, i.meaning, i.media, i.modality_id AS bank, i.entry_key AS key, i.variants_json, i.pos, i.context, i.notes, i.status, i.sources_json, i.audio_url, i.kind, i.image_key
+      FROM round_challenges c JOIN content_items i ON i.id=c.content_id WHERE c.round_id=? ORDER BY c.position`).all(id);
   const roundState = (r) => (r.state_json ? JSON.parse(r.state_json) : {});
+  const variantsOf = (c) => (c.variants_json ? JSON.parse(c.variants_json) : []);
+  // Información que se muestra DESPUÉS de responder (escritura, significado, contexto, estado y fuente).
+  const entryInfo = (c) => (c.bank !== "lexico" ? null : { key: c.key, word: c.label, variants: variantsOf(c), meaning: c.meaning, pos: c.pos, context: c.context, notes: c.notes,
+    status: c.status, sources: c.sources_json ? JSON.parse(c.sources_json) : [], audio: c.audio_url ? { url: c.audio_url } : null });
+  const cardText = (c) => (JSON.parse(c.options_json).side === "word" ? c.label : c.meaning);
 
   function publicRound(r, chs) {
-    const def = MODALITIES[r.modality_id], base = { roundId: r.id, modality: r.modality_id, type: def.type, expiresAt: r.expires_at, demo: true };
+    const def = MODALITIES[r.modality_id], lex = chs.length > 0 && chs[0].bank === "lexico";
+    const base = { roundId: r.id, modality: r.modality_id, type: def.type, expiresAt: r.expires_at, demo: !lex, content: lex ? "lexico" : "demo", lessonId: r.lesson_id || null, review: !!r.review };
     if (def.type === "memory") {
       const st = roundState(r);
       return { ...base, pairs: st.pairs, attempts: st.attempts, maxAttempts: st.maxAttempts, total: st.pairs,
@@ -138,16 +157,18 @@ function createServices(db, opts = {}) {
       const answered = c.answered_at !== null, out = { position: c.position, band: band(c.difficulty), answered, isCorrect: answered ? !!c.is_correct : null };
       if (def.type === "choice") {
         out.options = JSON.parse(c.options_json); out.chosen = c.chosen_content_id;
-        if (def.bank === "auditivo") { out.media = c.media; out.transcript = c.label; out.prompt = null; } else out.prompt = c.label;
-        if (answered) out.correctOptionId = c.correct_content_id;
-      } else {                                              // writing (demo: se escribe el significado de la palabra demo)
-        out.prompt = c.label; out.answerText = c.answer_text;
+        if (def.requiresAudio) { out.media = lex ? "audio:" + c.audio_url : c.media; out.transcript = c.label; out.prompt = null; } else out.prompt = c.label;
+        if (answered) { out.correctOptionId = c.correct_content_id; out.info = entryInfo(c); }
+      } else if (lex) {                                     // escritura real: se muestra el significado y se escribe la palabra en Jiak noki
+        out.prompt = c.meaning; out.answerText = c.answer_text; out.direction = "es-yaq";
+        if (answered) { out.expected = c.label; out.accepted = [c.label, ...variantsOf(c)]; out.info = entryInfo(c); }
+      } else {                                              // escritura demo: se escribe el significado de la palabra demo
+        out.prompt = c.label; out.answerText = c.answer_text; out.direction = "demo";
         if (answered) out.expected = c.meaning;
       }
       return out;
     }) };
   }
-  const cardText = (c) => (JSON.parse(c.options_json).side === "word" ? c.label : c.meaning);
 
   function ownRound(userId, roundId) {     // la ronda de otro usuario responde igual que una inexistente
     const r = db.prepare("SELECT * FROM rounds WHERE id=? AND user_id=?").get(roundId, userId);
@@ -166,31 +187,58 @@ function createServices(db, opts = {}) {
     if (r.status !== "in_progress") throw new HttpError(409, "La ronda ya no admite respuestas", "conflict");
   }
 
+  // Selección de retos: lección (sus palabras), repaso (las que toca repasar) o juego libre (repaso pendiente + dificultad adaptativa).
+  function chooseTargets(def, userId, rating, { lesson, review }) {
+    const want = def.type === "memory" ? def.pairs : (opts.roundLength || def.length), min = def.type === "memory" ? def.minPairs : def.minLength;
+    const all = poolFor(def, !!lesson), byId = new Map(all.map((x) => [x.id, x]));
+    if (all.length >= min) {
+      let first = [];
+      if (lesson) first = shuffle(all.filter((x) => x.lesson === lesson.id));
+      const due = learningStore.dueIds(db, userId, iso(), 50).map((id) => byId.get(id)).filter(Boolean).filter((x) => !lesson || x.lesson === lesson.id);
+      const dueTake = review ? due : due.slice(0, Math.ceil(want / 2));
+      const seed = [];
+      for (const x of [...dueTake, ...first]) if (seed.length < want && !seed.some((o) => o.id === x.id || overlaps(o, x))) seed.push(x);
+      if (lesson && seed.length < min) throw new HttpError(409, "Esta lección todavía no tiene suficientes palabras aprobadas para evaluarse", "insufficient");
+      if (review && !seed.length) throw new HttpError(409, "No tienes palabras pendientes de repaso por ahora", "nothing_due");
+      const chosen = lesson ? seed : pickItems(all, rating, want, seed);
+      if (chosen.length >= min) return { items: chosen, pool: lesson ? approvedItems() : all, source: "lexico" };
+      if (lesson || review) throw new HttpError(409, "Contenido aprobado insuficiente", "insufficient");
+    }
+    if (lesson || review) throw new HttpError(409, "Contenido aprobado insuficiente para esta modalidad", "insufficient");
+    const demo = bankItems(def.demoBank), chosen = pickItems(demo, rating, want);
+    if (chosen.length < want) throw new HttpError(500, "Contenido insuficiente para esta modalidad", "server_error");
+    return { items: chosen, pool: demo, source: "demo" };
+  }
+
   // Partidas incompletas: iniciar otra ronda de la misma modalidad marca la anterior como 'abandoned';
   // si pasan 30 min queda 'expired'. Ninguna de las dos modifica rating ni XP. Una ronda abierta se puede reanudar.
-  function startRound(userId, modality) {
-    const def = modDef(modality);
+  function startRound(userId, modality, extra) {
+    const def = modDef(modality), x = extra || {};
+    const lesson = x.lessonId ? lessonForRound(userId, x.lessonId, modality, !!x.review) : null;
     const rt = ratingStore.get(db, userId, modality), rating = rt ? rt.rating : cfg.rating.start;
-    const items = bankItems(def.bank), n = def.type === "memory" ? def.pairs : (opts.roundLength || def.length);
-    const chosen = pickItems(items, rating, n);
-    if (chosen.length < n) throw new HttpError(500, "Contenido insuficiente para esta modalidad", "server_error");
+    // Lecciones con palabras propias limitan los retos a esas palabras; las de práctica (Unidad 5) usan la selección normal o de repaso.
+    const lessonSel = lesson && lesson.id ? lesson : null;
+    const { items: chosen, pool } = chooseTargets(def, userId, rating, { lesson: lessonSel, review: !!x.review });
+    const n = chosen.length;
     let rows, state = null;
     if (def.type === "choice") {
       rows = chosen.map((it) => {
-        const near = nearest(items.filter((x) => x.id !== it.id && x.meaning !== it.meaning), it.difficulty).slice(0, 8);
-        return { it, options: shuffle([it, ...shuffle(near).slice(0, 3)]).map((o) => ({ id: o.id, text: o.meaning })) };
+        const near = nearest(pool.filter((o) => o.id !== it.id && !overlaps(o, it) && o.meaning !== it.meaning), it.difficulty).slice(0, 8);
+        const opts3 = [];
+        for (const o of shuffle(near)) if (opts3.length < 3 && !opts3.some((q) => overlaps(q, o))) opts3.push(o);
+        return { it, options: shuffle([it, ...opts3]).map((o) => ({ id: o.id, text: o.meaning, image: o.image || null })) };
       });
     } else if (def.type === "writing") {
       rows = chosen.map((it) => ({ it, options: [] }));
     } else {
       rows = shuffle(chosen.flatMap((it) => [{ it, options: { side: "word" } }, { it, options: { side: "meaning" } }]));
-      state = { pairs: n, attempts: 0, maxAttempts: n * def.maxAttemptsFactor, pending: null };
+      state = { pairs: n, attempts: 0, maxAttempts: n * def.maxAttemptsFactor, pending: null, wrong: [] };
     }
     const id = crypto.randomUUID(), at = now();
     return tx(db, () => {
       db.prepare("UPDATE rounds SET status='abandoned' WHERE user_id=? AND modality_id=? AND status='in_progress'").run(userId, modality);
-      db.prepare("INSERT INTO rounds(id,user_id,modality_id,status,started_at,expires_at,state_json) VALUES(?,?,?,'in_progress',?,?,?)")
-        .run(id, userId, modality, at.toISOString(), new Date(at.getTime() + ttlMs).toISOString(), state ? JSON.stringify(state) : null);
+      db.prepare("INSERT INTO rounds(id,user_id,modality_id,status,started_at,expires_at,state_json,lesson_id,review) VALUES(?,?,?,'in_progress',?,?,?,?,?)")
+        .run(id, userId, modality, at.toISOString(), new Date(at.getTime() + ttlMs).toISOString(), state ? JSON.stringify(state) : null, lesson ? lesson.lessonId : null, x.review ? 1 : 0);
       const ins = db.prepare("INSERT INTO round_challenges(round_id,position,content_id,difficulty,options_json,correct_content_id) VALUES(?,?,?,?,?,?)");
       rows.forEach((r, i) => ins.run(id, i, r.it.id, r.it.difficulty, JSON.stringify(r.options), r.it.id));
       return publicRound(db.prepare("SELECT * FROM rounds WHERE id=?").get(id), loadChallenges(id));
@@ -205,13 +253,25 @@ function createServices(db, opts = {}) {
 
   const norm = (t) => String(t).normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("es");
   const stripAccents = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "");
-  // Escritura: mayúsculas y espacios extra no cuentan; acentos y letras sí. Sin puntos parciales.
+  // Escritura demo: mayúsculas y espacios extra no cuentan; acentos y letras sí. Sin puntos parciales.
   function checkWriting(input, expected) {
     const a = norm(input), b = norm(expected);
     if (a === b) return { ok: true, hint: null };
     if (stripAccents(a) === stripAccents(b)) return { ok: false, hint: "accents" };
     if (!a) return { ok: false, hint: "empty" };
     return { ok: false, hint: Math.abs(a.length - b.length) <= 1 && levenshtein(a, b) <= 2 ? "close" : "different" };
+  }
+  // Escritura en Jiak noki (norma INALI): el saltillo puede escribirse ' o ’ (mismo signo); mayúsculas y signos ¿? ¡! no cuentan.
+  // Solo se aceptan las formas registradas en las fuentes. Pistas: saltillo, vocales largas o letras.
+  const normYaq = (t) => norm(t).replace(/[’‘ʼ´`ʻ]/g, "'").replace(/[¿?¡!.,]/g, "").trim();
+  const noGlottal = (t) => t.replace(/'/g, ""), shortV = (t) => t.replace(/([aeiou])\1+/g, "$1");
+  function checkJiakNoki(input, accepted) {
+    const a = normYaq(input), forms = accepted.map(normYaq);
+    if (!a) return { ok: false, hint: "empty" };
+    if (forms.includes(a)) return { ok: true, hint: null };
+    if (forms.some((f) => noGlottal(f) === noGlottal(a))) return { ok: false, hint: "glottal" };
+    if (forms.some((f) => shortV(f) === shortV(a))) return { ok: false, hint: "long_vowel" };
+    return { ok: false, hint: forms.some((f) => levenshtein(a, f) <= 2) ? "close" : "different" };
   }
   function levenshtein(a, b) {
     const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
@@ -226,37 +286,48 @@ function createServices(db, opts = {}) {
       const r = ownRound(userId, roundId), def = MODALITIES[r.modality_id];
       openForAnswers(r);
       const at = iso();
-      if (def.type === "memory") return answerMemory(r, S.strict(input, { position: S.V.int(0, 99) }), at);
+      if (def.type === "memory") return answerMemory(userId, r, S.strict(input, { position: S.V.int(0, 99) }), at);
       const d = def.type === "choice" ? S.strict(input, { position: S.V.int(0, 99), optionId: S.V.int(1, 1e9) })
         : S.strict(input, { position: S.V.int(0, 99), text: S.V.answerText });
       if (d.position === undefined || (def.type === "choice" ? d.optionId === undefined : d.text === undefined)) throw S.bad("Faltan datos");
-      const c = db.prepare("SELECT c.*, i.meaning FROM round_challenges c JOIN content_items i ON i.id=c.content_id WHERE c.round_id=? AND c.position=?").get(roundId, d.position);
+      const c = loadChallenges(roundId).find((x) => x.position === d.position);
       if (!c) throw S.bad("Posición inexistente");
       if (c.answered_at !== null) throw new HttpError(409, "Ese desafío ya fue respondido", "conflict");
+      const lex = c.bank === "lexico";
       if (def.type === "choice") {
         if (!JSON.parse(c.options_json).some((o) => o.id === d.optionId)) throw S.bad("Opción inexistente");
         const ok = d.optionId === c.correct_content_id ? 1 : 0;
         db.prepare("UPDATE round_challenges SET chosen_content_id=?, is_correct=?, answered_at=? WHERE round_id=? AND position=?").run(d.optionId, ok, at, roundId, d.position);
-        return { position: d.position, isCorrect: !!ok, correctOptionId: c.correct_content_id };
+        if (lex) learningStore.recordAnswer(db, userId, c.correct_content_id, !!ok, at);
+        return { position: d.position, isCorrect: !!ok, correctOptionId: c.correct_content_id, info: entryInfo(c) };
       }
-      const res = checkWriting(d.text, c.meaning);
+      const res = lex ? checkJiakNoki(d.text, [c.label, ...variantsOf(c)]) : checkWriting(d.text, c.meaning);
       db.prepare("UPDATE round_challenges SET answer_text=?, is_correct=?, answered_at=? WHERE round_id=? AND position=?").run(d.text, res.ok ? 1 : 0, at, roundId, d.position);
-      return { position: d.position, isCorrect: res.ok, expected: c.meaning, hint: res.hint };
+      if (lex) learningStore.recordAnswer(db, userId, c.correct_content_id, res.ok, at);
+      return lex ? { position: d.position, isCorrect: res.ok, expected: c.label, accepted: [c.label, ...variantsOf(c)], hint: res.hint, info: entryInfo(c) }
+        : { position: d.position, isCorrect: res.ok, expected: c.meaning, hint: res.hint };
     });
   }
   // Memorama: voltear una carta. Primera carta → se muestra; segunda → cuenta un intento y se compara.
-  function answerMemory(r, d, at) {
+  function answerMemory(userId, r, d, at) {
     if (d.position === undefined) throw S.bad("Faltan datos");
     const st = roundState(r), chs = loadChallenges(r.id), c = chs[d.position];
     if (!c) throw S.bad("Posición inexistente");
     if (c.is_correct === 1) throw new HttpError(409, "Esa carta ya está emparejada", "conflict");
     if (st.attempts >= st.maxAttempts) throw new HttpError(409, "Se agotaron los intentos", "conflict");
+    st.wrong = st.wrong || [];
     const save = () => db.prepare("UPDATE rounds SET state_json=? WHERE id=?").run(JSON.stringify(st), r.id);
     if (st.pending === null) { st.pending = d.position; save(); return { position: d.position, text: cardText(c), first: true, attempts: st.attempts, maxAttempts: st.maxAttempts }; }
     if (st.pending === d.position) throw S.bad("Elige una carta distinta");
-    const p = chs[st.pending], match = p.correct_content_id === c.correct_content_id;
-    st.attempts++; const prev = st.pending; st.pending = null; save();
-    if (match) db.prepare("UPDATE round_challenges SET is_correct=1, answered_at=? WHERE round_id=? AND position IN (?,?)").run(at, r.id, prev, d.position);
+    const p = chs[st.pending], match = p.correct_content_id === c.correct_content_id, lex = c.bank === "lexico";
+    st.attempts++; const prev = st.pending; st.pending = null;
+    if (match) {
+      db.prepare("UPDATE round_challenges SET is_correct=1, answered_at=? WHERE round_id=? AND position IN (?,?)").run(at, r.id, prev, d.position);
+      if (lex) learningStore.recordAnswer(db, userId, c.correct_content_id, true, at);
+    } else if (lex) {   // una confusión cuenta una sola vez por palabra y ronda
+      for (const id of [p.correct_content_id, c.correct_content_id]) if (!st.wrong.includes(id)) { st.wrong.push(id); learningStore.recordAnswer(db, userId, id, false, at); }
+    }
+    save();
     const matched = chs.filter((x) => x.is_correct === 1).length / 2 + (match ? 1 : 0);
     return { position: d.position, text: cardText(c), first: false, previous: { position: prev, text: cardText(p) }, match, attempts: st.attempts, maxAttempts: st.maxAttempts,
       matched, finished: matched === st.pairs || st.attempts >= st.maxAttempts };
@@ -270,7 +341,7 @@ function createServices(db, opts = {}) {
       if (r.status === "completed") return { ...JSON.parse(r.result_json), duplicate: true };     // idempotente
       if (r.status === "expired") throw new HttpError(410, "La ronda venció y no modifica rating ni XP", "expired");
       if (r.status !== "in_progress") throw new HttpError(409, "La ronda fue abandonada y no modifica rating ni XP", "conflict");
-      const chs = db.prepare("SELECT difficulty, is_correct, answered_at FROM round_challenges WHERE round_id=? ORDER BY position").all(roundId);
+      const full = loadChallenges(roundId), chs = full;
       const at = now(), atIso = at.toISOString(), day = atIso.slice(0, 10), m = r.modality_id;
       const round = { id: roundId, modality: m, at: atIso, day };
       if (def.type === "memory") {
@@ -297,10 +368,136 @@ function createServices(db, opts = {}) {
       const b = seasonBounds(res.season);
       db.prepare("INSERT OR IGNORE INTO seasons(id,starts_on,ends_on) VALUES(?,?,?)").run(res.season, b.startsOn, b.endsOn);
       if (def.type === "memory") res.board = { attempts: round.board.attempts, maxAttempts: round.board.maxAttempts };
+      // Aprendizaje (independiente del rating): palabras para repasar y lección aprobada (≥ 60 %).
+      const lexRound = full.length > 0 && full[0].bank === "lexico";
+      if (lexRound) {
+        const st = roundState(r), wrongIds = def.type === "memory" ? (st.wrong || []) : full.filter((c) => c.is_correct !== 1).map((c) => c.correct_content_id);
+        const seen = new Set();
+        res.toReview = full.filter((c) => wrongIds.includes(c.correct_content_id) && !seen.has(c.correct_content_id) && seen.add(c.correct_content_id))
+          .map((c) => ({ key: c.key, word: c.label, meaning: c.meaning }));
+      }
+      if (r.lesson_id) {
+        const passed = res.score.value >= LESSON_PASS;
+        learningStore.recordLessonAttempt(db, userId, r.lesson_id, res.score.value, passed, roundId, atIso);
+        res.lesson = { id: r.lesson_id, passed, threshold: LESSON_PASS };
+      }
+      res.content = lexRound ? "lexico" : "demo";
       db.prepare("UPDATE rounds SET status='completed', completed_at=?, season_id=?, correct=?, total=?, result_json=? WHERE id=?")
         .run(atIso, res.season, res.score.correct, res.score.total, JSON.stringify(res), roundId);
       return { ...res, duplicate: false };
     });
+  }
+
+  /* ===================== Curso «Aprender Jiak Noki» ===================== */
+  const LESSON_PASS = 0.6;
+  const COURSE = require("./content/curso.json");
+  const SOURCES = Object.fromEntries(require("./content/lexico.json").fuentes.map((f) => [f.id, f]));
+  const allLessons = () => COURSE.unidades.flatMap((u, ui) => u.lessons.map((l) => ({ ...l, unitId: u.id, unitIndex: ui })));
+  const isAvailable = (l) => l.type !== "pendiente";
+  function courseState(userId) {
+    const prog = new Map(learningStore.lessonRows(db, userId).map((p) => [p.id, p]));
+    const entryRows = db.prepare("SELECT lesson_id AS lesson, status FROM content_items WHERE modality_id='lexico' AND lesson_id IS NOT NULL").all();
+    const units = COURSE.unidades.map((u, ui) => {
+      const lessons = u.lessons.map((l) => {
+        const ents = entryRows.filter((e) => e.lesson === l.id), p = prog.get(l.id) || null;
+        return { id: l.id, title: l.title, type: l.type, intro: l.intro, available: isAvailable(l), pendingReason: l.pendingReason || null, evalModality: l.evalModality || null,
+          words: ents.filter((e) => e.status !== "no_aprobado").length, approvedWords: ents.filter((e) => APPROVED.includes(e.status)).length,
+          studied: !!(p && p.studiedAt), completed: !!(p && p.completedAt), bestScore: p ? p.bestScore : null, attempts: p ? p.attempts : 0 };
+      });
+      const avail = lessons.filter((l) => l.available);
+      return { id: u.id, title: u.title, desc: u.desc, lessons, available: avail.length, completed: avail.filter((l) => l.completed).length };
+    });
+    // Unidad desbloqueada si es la primera o si se completaron todas las lecciones disponibles de la anterior.
+    units.forEach((u, i) => { u.unlocked = i === 0 || (units[i - 1].unlocked && units[i - 1].completed >= units[i - 1].available); });
+    const total = units.reduce((a, u) => a + u.available, 0), done = units.reduce((a, u) => a + u.completed, 0);
+    return { units, lessonsAvailable: total, lessonsCompleted: done, percent: total ? done / total : 0 };
+  }
+  function findLesson(userId, lessonId) {
+    if (typeof lessonId !== "string" || !/^[a-z0-9-]{2,40}$/.test(lessonId)) throw S.bad("Lección inválida");
+    const l = allLessons().find((x) => x.id === lessonId);
+    if (!l) throw new HttpError(404, "Lección no encontrada", "not_found");
+    const st = courseState(userId), unit = st.units.find((u) => u.id === l.unitId);
+    if (!unit.unlocked) throw new HttpError(403, "Completa la unidad anterior para desbloquear esta lección", "locked");
+    return l;
+  }
+  function lessonForRound(userId, lessonId, modality, review) {
+    const l = findLesson(userId, lessonId);
+    if (!isAvailable(l)) throw new HttpError(409, "Esta lección está pendiente de contenido", "pending");
+    const ok = l.evalModality === modality || (l.evalModality === "repaso" && modality === "vocabulario" && review);
+    if (!ok) throw S.bad("Esta lección no se evalúa con esa modalidad");
+    return { id: l.entries.length ? l.id : null, lessonId: l.id };
+  }
+  const entryPublic = (e, wp) => ({ key: e.entry_key, word: e.label, variants: e.variants_json ? JSON.parse(e.variants_json) : [], meaning: e.meaning, pos: e.pos, topic: e.topic,
+    kind: e.kind, context: e.context, example: e.example ? { text: e.example, translation: e.example_translation } : null, notes: e.notes, status: e.status,
+    sources: e.sources_json ? JSON.parse(e.sources_json) : [], audio: e.audio_url && e.audio_status === "autorizado" ? { url: e.audio_url } : null, image: e.image_key,
+    related: e.related_json ? JSON.parse(e.related_json) : [], progress: wp ? { box: wp.box, correct: wp.correct, wrong: wp.wrong, learned: !!wp.learned_at, dueAt: wp.due_at } : null });
+  function getLesson(userId, lessonId) {
+    const l = findLesson(userId, lessonId), wp = learningStore.wordMap(db, userId);
+    const rows = db.prepare("SELECT * FROM content_items WHERE modality_id='lexico' AND lesson_id=? AND status<>'no_aprobado' ORDER BY difficulty, id").all(l.id);
+    const ex = (l.examples || []).map((w) => { const e = db.prepare("SELECT * FROM content_items WHERE modality_id='lexico' AND label=? AND status<>'no_aprobado'").get(w); return e ? entryPublic(e, wp.get(e.id)) : { word: w }; });
+    const p = learningStore.lessonRows(db, userId).find((x) => x.id === l.id) || null;
+    return { id: l.id, unitId: l.unitId, title: l.title, type: l.type, intro: l.intro, explanation: l.explanation, pendingReason: l.pendingReason || null,
+      evalModality: l.evalModality || null, passThreshold: LESSON_PASS, refs: l.refs.map((r) => ({ ...r, cita: (SOURCES[r.source] || {}).cita })),
+      entries: rows.map((e) => entryPublic(e, wp.get(e.id))), examples: ex, progress: p };
+  }
+  // Estudiar: marca la lección como vista y añade sus palabras al progreso. Las lecciones de lectura se completan al leerlas.
+  function studyLesson(userId, lessonId) {
+    const l = findLesson(userId, lessonId);
+    if (!isAvailable(l)) throw new HttpError(409, "Esta lección está pendiente de contenido", "pending");
+    return tx(db, () => {
+      const at = iso(), ids = db.prepare("SELECT id FROM content_items WHERE modality_id='lexico' AND lesson_id=? AND status IN (" + APPROVED.map(() => "?").join(",") + ")").all(l.id, ...APPROVED).map((r) => r.id);
+      learningStore.markStudied(db, userId, l.id, ids, at);
+      if (l.type === "lectura") {
+        const p = learningStore.lessonRows(db, userId).find((x) => x.id === l.id);
+        if (!p || !p.completedAt) learningStore.recordLessonAttempt(db, userId, l.id, 1, true, null, at);
+      }
+      return { ok: true, completed: l.type === "lectura" };
+    });
+  }
+  function learning(userId) {
+    const st = courseState(userId), at = iso();
+    return { course: { lessonsAvailable: st.lessonsAvailable, lessonsCompleted: st.lessonsCompleted, percent: st.percent,
+        units: st.units.map((u) => ({ id: u.id, title: u.title, unlocked: u.unlocked, available: u.available, completed: u.completed })) },
+      words: learningStore.summary(db, userId, at), topErrors: learningStore.topErrors(db, userId, 6),
+      modalities: ratingStore.listStats(db, userId), history: learningStore.history(db, userId, 15) };
+  }
+  // Diccionario personal: palabras estudiadas o practicadas (nunca las no aprobadas).
+  function glossary(userId) {
+    const wp = learningStore.wordMap(db, userId);
+    const rows = db.prepare("SELECT c.* FROM word_progress w JOIN content_items c ON c.id=w.content_id WHERE w.user_id=? AND c.status<>'no_aprobado' ORDER BY c.label").all(userId);
+    return { entries: rows.map((e) => entryPublic(e, wp.get(e.id))), sources: Object.values(SOURCES).map((f) => ({ id: f.id, cita: f.cita, url: f.url })) };
+  }
+
+  /* ===================== Revisión lingüística (docentes / hablantes) ===================== */
+  const roleOf = (userId) => (db.prepare("SELECT role FROM users WHERE id=?").get(userId) || {}).role;
+  function requireReviewer(userId) { if (!["reviewer", "admin"].includes(roleOf(userId))) throw new HttpError(403, "Solo revisores autorizados", "forbidden"); }
+  function reviewList(userId, q) {
+    requireReviewer(userId);
+    const status = q.status ? (STATUSES.includes(q.status) ? q.status : (() => { throw S.bad("Estado inválido"); })()) : null;
+    const rows = db.prepare("SELECT * FROM content_items WHERE modality_id='lexico' AND (? IS NULL OR status=?) ORDER BY lesson_id, label").all(status, status);
+    return { statuses: STATUSES, entries: rows.map((e) => ({ ...entryPublic(e, null), lesson: e.lesson_id,
+      reviews: db.prepare("SELECT r.from_status AS fromStatus, r.to_status AS toStatus, r.note, r.created_at AS at, p.display_name AS reviewer FROM lexicon_reviews r LEFT JOIN profiles p ON p.user_id=r.reviewer_id WHERE r.content_id=? ORDER BY r.id DESC LIMIT 5").all(e.id) })) };
+  }
+  function reviewEntry(userId, key, input) {
+    requireReviewer(userId);
+    if (typeof key !== "string" || !/^[a-z0-9'-]{1,40}$/.test(key)) throw S.bad("Entrada inválida");
+    const d = S.strict(input, { status: (v) => { if (!STATUSES.includes(v)) throw S.bad("Estado inválido"); return v; },
+      note: (v) => { if (typeof v !== "string" || v.length > 500) throw S.bad("Nota inválida (máximo 500 caracteres)"); return v.trim(); } });
+    if (!d.status) throw S.bad("Falta el estado");
+    if (["validado_hablante", "no_aprobado", "en_revision"].includes(d.status) && !d.note) throw S.bad("Escribe una nota que justifique la decisión");
+    return tx(db, () => {
+      const e = db.prepare("SELECT id, status FROM content_items WHERE modality_id='lexico' AND entry_key=?").get(key);
+      if (!e) throw new HttpError(404, "Entrada no encontrada", "not_found");
+      const at = iso();
+      db.prepare("UPDATE content_items SET status=?, updated_at=? WHERE id=?").run(d.status, at, e.id);
+      db.prepare("INSERT INTO lexicon_reviews(content_id,reviewer_id,from_status,to_status,note,created_at) VALUES(?,?,?,?,?,?)").run(e.id, userId, e.status, d.status, d.note || null, at);
+      return { key, from: e.status, to: d.status };
+    });
+  }
+  function setRole(email, role) {
+    if (!["learner", "reviewer", "admin"].includes(role)) throw S.bad("Rol inválido");
+    const r = db.prepare("UPDATE users SET role=? WHERE email=?").run(role, String(email).toLowerCase());
+    return r.changes > 0;
   }
 
   /* ===================== Clasificaciones y temporadas ===================== */
@@ -353,6 +550,6 @@ function createServices(db, opts = {}) {
       return true;
     });
   }
-  return { cfg, ensureDemoAccount, register, login, logout, authenticate, getMe, updateProfile, getHistory, startRound, currentRound, answer, complete, leaderboard, seasons, stats, closeSeason, limiter, modalities: () => Object.entries(MODALITIES).map(([id, m]) => ({ id, label: m.label, type: m.type })) };
+  return { cfg, getCourse: (u) => courseState(u), getLesson, studyLesson, learning, glossary, reviewList, reviewEntry, setRole, ensureDemoAccount, register, login, logout, authenticate, getMe, updateProfile, getHistory, startRound, currentRound, answer, complete, leaderboard, seasons, stats, closeSeason, limiter, modalities: () => Object.entries(MODALITIES).map(([id, m]) => ({ id, label: m.label, type: m.type })) };
 }
 module.exports = { createServices };

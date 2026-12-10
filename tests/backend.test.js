@@ -274,17 +274,36 @@ const throwsDb = (fn, re) => assert.throws(fn, re);
     assert.deepStrictEqual(ids, ["auditivo", "expresiones"]); assert.deepStrictEqual(before, []);
     assert.ok(after.find((r) => r.modality === "auditivo").rating > 1000); assert.ok(after.find((r) => r.modality === "expresiones").rating < 1000);
   });
-  await test("escritura: valida en el servidor; mayúsculas/espacios no cuentan; acentos sí, con pista", async () => {
-    const s = (await H.post("/api/rounds", { modality: "escritura" })).body, mean = (pos) => e.db.prepare("SELECT i.meaning m FROM round_challenges c JOIN content_items i ON i.id=c.content_id WHERE c.round_id=? AND c.position=?").get(s.roundId, pos).m;
-    assert.ok(s.challenges.every((c) => c.expected === undefined && /^Palabra demo/.test(c.prompt)));
-    const r0 = (await H.post("/api/rounds/" + s.roundId + "/answer", { position: 0, text: "  " + mean(0).toUpperCase() + "  " })).body; assert.strictEqual(r0.isCorrect, true);
-    const m1 = mean(1), noAcc = m1.normalize("NFD").replace(/[̀-ͯ]/g, "");
-    const r1 = (await H.post("/api/rounds/" + s.roundId + "/answer", { position: 1, text: noAcc === m1 ? m1 + "x" : noAcc })).body;
-    assert.strictEqual(r1.isCorrect, false); assert.ok(["accents", "close"].includes(r1.hint)); assert.strictEqual(r1.expected, m1);
+  await test("escritura (banco real): se pide la palabra en Jiak noki; saltillo ' o ’ equivalentes; pistas de saltillo y vocal larga", async () => {
+    const s = (await H.post("/api/rounds", { modality: "escritura" })).body;
+    const row = (pos) => e.db.prepare("SELECT i.label, i.meaning, i.variants_json v, i.status FROM round_challenges c JOIN content_items i ON i.id=c.content_id WHERE c.round_id=? AND c.position=?").get(s.roundId, pos);
+    assert.strictEqual(s.content, "lexico"); assert.strictEqual(s.demo, false);
+    assert.ok(s.challenges.every((c) => c.expected === undefined && c.accepted === undefined && c.direction === "es-yaq"));
+    for (let p = 0; p < s.total; p++) assert.ok(["verificado_documental", "validado_hablante"].includes(row(p).status), "solo entradas aprobadas");
+    assert.strictEqual(s.challenges[0].prompt, row(0).meaning, "se muestra el significado en español");
+    const w0 = row(0).label, r0 = (await H.post("/api/rounds/" + s.roundId + "/answer", { position: 0, text: "  " + w0.toUpperCase().replace(/'/g, "’") + " " })).body;
+    assert.strictEqual(r0.isCorrect, true, "mayúsculas y ’ tipográfico se aceptan"); assert.ok(r0.info && r0.info.sources.length);
+    const w1 = row(1).label, bad1 = w1.includes("'") ? w1.replace(/'/g, "") : w1.replace(/([aeiou])\1/, "$1") !== w1 ? w1.replace(/([aeiou])\1/, "$1") : w1 + "x";
+    const r1 = (await H.post("/api/rounds/" + s.roundId + "/answer", { position: 1, text: bad1 })).body;
+    assert.strictEqual(r1.isCorrect, false); assert.ok(["glottal", "long_vowel", "close"].includes(r1.hint), r1.hint); assert.strictEqual(r1.expected, w1);
     assert.strictEqual((await H.post("/api/rounds/" + s.roundId + "/answer", { position: 2, text: "x".repeat(81) })).status, 400);
     assert.strictEqual((await H.post("/api/rounds/" + s.roundId + "/answer", { position: 2, optionId: 3 })).status, 400);
-    for (let p = 2; p < 6; p++) await H.post("/api/rounds/" + s.roundId + "/answer", { position: p, text: "nada" });
+    for (let p = 2; p < s.total; p++) await H.post("/api/rounds/" + s.roundId + "/answer", { position: p, text: "nada" });
     const r = (await H.post("/api/rounds/" + s.roundId + "/complete")).body; assert.strictEqual(r.score.correct, 1); assert.strictEqual(r.modality, "escritura");
+    assert.ok(r.toReview.length >= s.total - 1, "las palabras falladas quedan para repaso");
+  });
+  await test("escritura: las variantes documentadas se aceptan; formas no registradas no", async () => {
+    const svcCheck = async (key, text) => {
+      const id = e.db.prepare("SELECT id FROM content_items WHERE entry_key=?").get(key).id;
+      const s = (await H.post("/api/rounds", { modality: "escritura" })).body;
+      e.db.prepare("UPDATE round_challenges SET content_id=?, correct_content_id=? WHERE round_id=? AND position=0").run(id, id, s.roundId);
+      return (await H.post("/api/rounds/" + s.roundId + "/answer", { position: 0, text })).body;
+    };
+    assert.strictEqual((await svcCheck("negro", "chukuri")).isCorrect, true, "chukuri es variante registrada");
+    assert.strictEqual((await svcCheck("negro", "chukura")).isCorrect, false);
+    assert.strictEqual((await svcCheck("perro", "chuu’u")).isCorrect, true);
+    assert.strictEqual((await svcCheck("perro", "chuuu")).hint, "glottal");
+    assert.strictEqual((await svcCheck("venado", "maso")).hint, "long_vowel");
   });
   await test("memorama: textos ocultos hasta voltear; intentos contados en el servidor; eficiencia como rendimiento", async () => {
     const s = (await H.post("/api/rounds", { modality: "memorama" })).body, id = s.roundId;
@@ -349,6 +368,107 @@ const throwsDb = (fn, re) => assert.throws(fn, re);
     assert.strictEqual(ok.status, 200); assert.strictEqual(ok.headers.get("access-control-allow-origin"), "http://app.test");
     const g = await c.req("GET", "/api/health", undefined, { headers: { origin: "http://malo.test" } }); assert.strictEqual(g.headers.get("access-control-allow-origin"), null);
   });
+  console.log("Curso «Aprender Jiak Noki», banco central y repaso");
+  const K = await reg(e, 9, "Aprendiz K"), kId = uidOf(e, 9);
+  await test("curso: 5 unidades; solo la primera desbloqueada; lecciones pendientes marcadas con motivo", async () => {
+    const c = (await K.get("/api/course")).body;
+    assert.deepStrictEqual(c.units.map((u) => u.id), ["u1", "u2", "u3", "u4", "u5"]);
+    assert.deepStrictEqual(c.units.map((u) => u.unlocked), [true, false, false, false, false]);
+    const pend = c.units.flatMap((u) => u.lessons).filter((l) => !l.available);
+    assert.ok(pend.length >= 5 && pend.every((l) => l.pendingReason), "las lecciones pendientes explican por qué");
+    assert.strictEqual((await K.get("/api/course/lessons/u2-saludos")).status, 403, "unidad 2 bloqueada");
+    assert.strictEqual((await K.get("/api/course/lessons/no-existe")).status, 404);
+  });
+  await test("lección de lectura: muestra fuentes con cita; al estudiarla se completa; al terminar la unidad 1 se desbloquea la 2", async () => {
+    const l = (await K.get("/api/course/lessons/u1-alfabeto")).body;
+    assert.ok(l.refs.every((r) => r.cita && r.ref)); assert.ok(l.explanation.length >= 3);
+    for (const id of ["u1-que-es", "u1-alfabeto", "u1-vocales-consonantes", "u1-escritura"]) assert.strictEqual((await K.post("/api/course/lessons/" + id + "/study")).body.completed, true);
+    assert.strictEqual((await K.post("/api/course/lessons/u1-sonidos/study")).status, 409, "lección pendiente no se puede completar");
+    const c = (await K.get("/api/course")).body; assert.strictEqual(c.units[1].unlocked, true); assert.strictEqual(c.units[0].completed, 4);
+  });
+  await test("lección de vocabulario: cada palabra trae significado, fuente, estado y aviso de audio pendiente; las en revisión se muestran marcadas", async () => {
+    const l = (await K.get("/api/course/lessons/u2-familia")).body;
+    assert.ok(l.entries.length >= 10);
+    assert.ok(l.entries.every((x) => x.word && x.meaning && x.sources.length && x.status && x.audio === null));
+    const rev = l.entries.filter((x) => x.status === "en_revision"); assert.ok(rev.length >= 2 && rev.every((x) => /DISCREPANCIA/.test(x.notes)));
+  });
+  await test("evaluación de lección: solo palabras aprobadas de esa lección; aprobar (≥60 %) la completa; XP y rating usan el sistema existente", async () => {
+    await K.post("/api/course/lessons/u2-familia/study");
+    const s = (await K.post("/api/rounds", { modality: "vocabulario", lessonId: "u2-familia" })).body;
+    assert.strictEqual(s.lessonId, "u2-familia"); assert.strictEqual(s.content, "lexico");
+    const rows = e.db.prepare("SELECT i.lesson_id l, i.status st FROM round_challenges c JOIN content_items i ON i.id=c.content_id WHERE c.round_id=?").all(s.roundId);
+    assert.ok(rows.every((r) => r.l === "u2-familia" && r.st === "verificado_documental"), "sin entradas en revisión");
+    for (const ch of s.challenges) {   // opciones sin significados que se traslapen
+      const ms = ch.options.map((o) => o.text.toLowerCase().split(/[^a-záéíóúüñ]+/).filter((t) => t.length >= 4));
+      for (let i = 0; i < ms.length; i++) for (let j = i + 1; j < ms.length; j++) assert.ok(!ms[i].some((t) => ms[j].includes(t)), ch.options.map((o) => o.text).join(" | "));
+    }
+    const xp0 = e.db.prepare("SELECT total_xp t FROM xp_accounts WHERE user_id=?").get(kId).t;
+    for (const ch of s.challenges) await K.post("/api/rounds/" + s.roundId + "/answer", { position: ch.position, optionId: keyOf(s.roundId, ch.position) });
+    const r = (await K.post("/api/rounds/" + s.roundId + "/complete")).body;
+    assert.strictEqual(r.lesson.passed, true); assert.ok(r.xp.gained > 0); assert.ok(e.db.prepare("SELECT total_xp t FROM xp_accounts WHERE user_id=?").get(kId).t > xp0);
+    assert.ok(e.db.prepare("SELECT completed_at c FROM lesson_progress WHERE user_id=? AND lesson_id='u2-familia'").get(kId).c);
+    assert.strictEqual(e.db.prepare("SELECT COUNT(*) n FROM learning_events WHERE user_id=? AND type='lesson_completed' AND lesson_id='u2-familia'").get(kId).n, 1);
+  });
+  await test("repetición espaciada: un error deja la palabra para repaso; el repaso la trae primero; acertar la espacia", async () => {
+    const s = (await K.post("/api/rounds", { modality: "vocabulario", lessonId: "u2-colores" })).body;
+    const wrongId = keyOf(s.roundId, 0);
+    for (const ch of s.challenges) { const k = keyOf(s.roundId, ch.position); await K.post("/api/rounds/" + s.roundId + "/answer", { position: ch.position, optionId: ch.position === 0 ? ch.options.find((o) => o.id !== k).id : k }); }
+    const done = (await K.post("/api/rounds/" + s.roundId + "/complete")).body; assert.strictEqual(done.toReview.length, 1);
+    const wp = e.db.prepare("SELECT box, wrong FROM word_progress WHERE user_id=? AND content_id=?").get(kId, wrongId); assert.strictEqual(wp.box, 0); assert.strictEqual(wp.wrong, 1);
+    const lr = (await K.get("/api/learning")).body; assert.ok(lr.words.dueForReview >= 1); assert.ok(lr.topErrors.some((t) => t.wrong >= 1));
+    const rv = (await K.post("/api/rounds", { modality: "vocabulario", lessonId: "u5-repaso", review: true })).status;
+    assert.strictEqual(rv, 403, "la unidad 5 sigue bloqueada");
+    const rr = (await K.post("/api/rounds", { modality: "vocabulario", review: true })).body;
+    assert.strictEqual(keyOf(rr.roundId, 0), wrongId, "la palabra fallada aparece primero en el repaso");
+    await K.post("/api/rounds/" + rr.roundId + "/answer", { position: 0, optionId: wrongId });
+    const wp2 = e.db.prepare("SELECT box, due_at d FROM word_progress WHERE user_id=? AND content_id=?").get(kId, wrongId); assert.strictEqual(wp2.box, 1); assert.ok(wp2.d > new Date().toISOString().slice(0, 10));
+  });
+  await test("diccionario personal y progreso: palabras estudiadas, aprendidas y porcentaje de avance", async () => {
+    const g = (await K.get("/api/glossary")).body; assert.ok(g.entries.length >= 10); assert.ok(g.sources.some((x) => x.id === "dicc-unison-2016"));
+    const lr = (await K.get("/api/learning")).body;
+    assert.ok(lr.course.lessonsCompleted >= 5 && lr.course.percent > 0 && lr.course.percent < 1); assert.ok(lr.words.wordsLearned >= 0 && lr.words.wordsSeen >= 10);
+    assert.ok(lr.history.length >= 5); assert.ok(lr.modalities.some((m) => m.modality === "vocabulario"));
+    assert.ok(!("xp" in lr) && !("rating" in lr.course), "el progreso educativo no mezcla XP ni rating");
+  });
+  await test("revisión lingüística: solo revisores; exige nota; queda en bitácora; «no aprobado» desaparece del curso y los juegos", async () => {
+    assert.strictEqual((await K.get("/api/review/entries")).status, 403);
+    assert.strictEqual((await K.post("/api/review/entries/sal", { status: "no_aprobado", note: "x" })).status, 403);
+    assert.strictEqual(e.server.services.setRole("user9@example.com", "reviewer"), true);
+    const list = (await K.get("/api/review/entries?status=en_revision")).body; assert.strictEqual(list.entries.length, 4);
+    assert.strictEqual((await K.post("/api/review/entries/sal", { status: "no_aprobado" })).status, 400, "nota obligatoria");
+    assert.strictEqual((await K.post("/api/review/entries/sal", { status: "publicado", note: "x" })).status, 400);
+    assert.strictEqual((await K.post("/api/review/entries/no-existe", { status: "no_aprobado", note: "x" })).status, 404);
+    const ok = (await K.post("/api/review/entries/sal", { status: "no_aprobado", note: "Prueba automática" })).body; assert.strictEqual(ok.from, "verificado_documental");
+    assert.strictEqual(e.db.prepare("SELECT COUNT(*) n FROM lexicon_reviews").get().n, 1);
+    assert.throws(() => e.db.prepare("UPDATE lexicon_reviews SET note='x'").run(), /solo inserción/);
+    const l = (await K.get("/api/course/lessons/u3-alimentos")).status; assert.strictEqual(l, 403, "u3 bloqueada para K");
+    assert.ok(!(await K.get("/api/glossary")).body.entries.some((x) => x.key === "sal"));
+    const ap = (await K.post("/api/review/entries/sal", { status: "validado_hablante", note: "Revisado por hablante (prueba)" })).body; assert.strictEqual(ap.to, "validado_hablante");
+    e.server.services.setRole("user9@example.com", "learner");
+  });
+  await test("modalidades usan el banco central; auditivo sigue en demostración (no hay audios autorizados)", async () => {
+    for (const mod of ["vocabulario", "memorama", "escritura", "expresiones"]) assert.strictEqual((await K.post("/api/rounds", { modality: mod })).body.content, "lexico", mod);
+    const a = (await K.post("/api/rounds", { modality: "auditivo" })).body; assert.strictEqual(a.content, "demo"); assert.ok(a.challenges.every((c) => /^tones:/.test(c.media)));
+    const enRev = e.db.prepare("SELECT id FROM content_items WHERE status='en_revision'").all().map((r) => r.id);
+    assert.strictEqual(e.db.prepare("SELECT COUNT(*) n FROM round_challenges WHERE content_id IN (" + enRev.join(",") + ")").get().n, 0, "nunca se evalúan entradas en revisión");
+  });
+  await test("duelo auditivo: solo usa grabaciones autorizadas; con 4 o más pasa a contenido real con audio", async () => {
+    const ids = e.db.prepare("SELECT id FROM content_items WHERE modality_id='lexico' AND status='verificado_documental' AND kind='palabra' LIMIT 4").all().map((r) => r.id);
+    e.db.prepare("UPDATE content_items SET audio_url='/audio/prueba.mp3', audio_status='pendiente' WHERE id IN (" + ids.join(",") + ")").run();
+    assert.strictEqual((await K.post("/api/rounds", { modality: "auditivo" })).body.content, "demo", "sin autorización no se usa");
+    e.db.prepare("UPDATE content_items SET audio_status='autorizado' WHERE id IN (" + ids.join(",") + ")").run();
+    const a = (await K.post("/api/rounds", { modality: "auditivo" })).body;
+    assert.strictEqual(a.content, "lexico"); assert.ok(a.challenges.every((c) => c.media === "audio:/audio/prueba.mp3" && c.prompt === null));
+    e.db.prepare("UPDATE content_items SET audio_url=NULL, audio_status=NULL WHERE id IN (" + ids.join(",") + ")").run();
+  });
+  await test("la siembra no sobrescribe decisiones de revisión ni duplica entradas al reiniciar", async () => {
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "jn-seed-")), "s.db");
+    let d1 = openDb(f); d1.prepare("UPDATE content_items SET status='no_aprobado' WHERE entry_key='sal'").run(); const n1 = d1.prepare("SELECT COUNT(*) n FROM content_items").get().n; d1.close();
+    const d2 = openDb(f);
+    assert.strictEqual(d2.prepare("SELECT status FROM content_items WHERE entry_key='sal'").get().status, "no_aprobado");
+    assert.strictEqual(d2.prepare("SELECT COUNT(*) n FROM content_items").get().n, n1); d2.close();
+  });
+
   console.log("Publicación en internet");
   await test("detrás de un proxy: el límite de registros es por IP real (X-Forwarded-For), no compartido", async () => {
     const db2 = openDb(":memory:"), srv = createApp(db2, { secureCookies: false, trustProxy: true });

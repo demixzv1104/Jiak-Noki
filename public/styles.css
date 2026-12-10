@@ -239,3 +239,55 @@ ol.steps{padding-left:20px;margin:0 0 var(--s4)}ol.steps li{margin-bottom:var(--
   .page-head h1{font-size:30px}
 }
 [tabindex="-1"]:focus{outline:none}
+
+/* ---------- Aprender Jiak Noki ---------- */
+.demo-note.lex{background:var(--ok-bg)}
+.badge.st-verificado_documental{background:#E8D9B8;color:#3A1F16}.badge.st-validado_hablante{background:var(--ok-bg);color:var(--text);border:1px solid var(--ok)}
+.badge.st-en_revision{background:var(--bad-bg);color:var(--text)}.badge.st-pendiente_hablante{background:var(--soft)}.badge.st-no_aprobado{background:var(--line)}
+.badge.ok{background:var(--ok-bg)}
+.units{display:flex;flex-direction:column;gap:var(--s4)}
+.unit{padding:var(--s5)}
+.unit.locked{opacity:.72}
+.unit-head{display:flex;align-items:center;gap:var(--s3);margin-bottom:var(--s3)}
+.unit-head h2{font-size:1.25em}.unit-head p{margin:2px 0 0}.unit-head>div{flex:1;min-width:0}
+.unit-num{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--btn);color:var(--on-btn);font-family:var(--serif);font-weight:700}
+.lessons{list-style:none;margin:0;padding:0;display:grid;gap:var(--s2)}
+.lesson{display:flex;align-items:center;gap:var(--s3);padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--bg);text-decoration:none;color:var(--text);min-height:56px}
+a.lesson:hover{border-color:var(--terracotta)}
+.lesson.off{color:var(--muted)}
+.lico{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--surface-solid);color:var(--brown)}
+.ltitle{flex:1;min-width:0;font-weight:600;display:flex;flex-direction:column}
+.ltitle small{font-weight:400}
+.stepper{list-style:none;display:flex;flex-wrap:wrap;gap:var(--s2);margin:0 0 var(--s4);padding:0}
+.stepper li{display:flex;align-items:center;gap:6px;font-size:.85em;color:var(--muted);padding:4px 10px 4px 4px;border-radius:999px;background:var(--surface-solid);border:1px solid var(--line)}
+.stepper li span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--line);font-weight:700;font-size:.85em}
+.stepper li.cur{color:var(--text);border-color:var(--btn)}.stepper li.cur span{background:var(--btn);color:var(--on-btn)}
+.stepper li.done span{background:var(--sage);color:#2E1810}
+.lead{font-size:1.15em}
+.explist{padding-left:20px;margin:0 0 var(--s4)}.explist li{margin-bottom:var(--s2)}
+.refs{background:var(--bg);border-radius:12px;padding:12px 16px;margin-bottom:var(--s4);font-size:.88em}
+.refs h3{font-size:1em;margin-bottom:4px}.refs ul{margin:0;padding-left:18px}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--s3);margin-bottom:var(--s4)}
+.wcard{background:var(--surface-solid);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.wcard.rev{border-color:var(--bad)}
+.wcard p{margin:0}
+.wtop{display:flex;gap:var(--s3);align-items:flex-start}
+.wtop .pic{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--bg);color:var(--brown)}
+.wmain{min-width:0}
+.wword{font-family:var(--serif);font-size:1.6em;line-height:1.15;color:var(--ink);overflow-wrap:anywhere}
+.wmean{font-weight:700}
+.wmeta{display:flex;flex-wrap:wrap;gap:6px}
+.note-l{background:var(--bg);border-radius:8px;padding:6px 8px}
+.src{font-size:.78em;color:var(--muted)}
+.explain{margin-top:var(--s3);background:var(--bg);border-radius:14px;padding:12px 16px;display:flex;flex-direction:column;gap:6px}
+.explain p{margin:0}
+.flash{background:var(--bg);border-radius:16px;padding:var(--s5);text-align:center;margin-bottom:var(--s4);display:flex;flex-direction:column;gap:var(--s2);align-items:center}
+.flash .wword{font-size:2.2em}
+.banner.warn{background:var(--bad-bg)}
+.segl{border:1.5px solid var(--line);background:var(--surface-solid);border-radius:999px;padding:8px 16px;font-weight:600;min-height:42px;display:inline-flex;align-items:center;text-decoration:none;color:var(--text)}
+.segl[aria-current="true"]{background:var(--btn);color:var(--on-btn);border-color:var(--btn)}
+.rv-item{display:flex;flex-direction:column;gap:var(--s2)}
+.rv-form .field{margin-bottom:var(--s3)}
+@media (max-width:420px){.sidebar .logo{display:none}}
+.inl{display:flex;gap:6px;align-items:flex-start}.inl svg{margin-top:3px}
+@media (max-width:560px){.unit-head{flex-wrap:wrap}.unit-head>div{flex:1 1 calc(100% - 60px)}.unit-head .chip{margin-left:56px}.unit{padding:var(--s4)}}
