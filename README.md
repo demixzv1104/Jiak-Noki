@@ -1,6 +1,6 @@
 # LinkGuard
 
-Analizador de seguridad de enlaces, en español. Estima el riesgo de una URL (0–100), explica por qué en lenguaje sencillo y con detalle técnico, y **nunca abre el enlace en tu navegador ni ejecuta su código**.
+Analizador de seguridad de enlaces, en español. Se instala como app en el celular o la computadora (PWA) y recibe enlaces desde el menú «Compartir». Estima el riesgo de una URL (0–100), explica por qué en lenguaje sencillo y con detalle técnico, y **nunca abre el enlace en tu navegador ni ejecuta su código**.
 
 - **Análisis pasivo** (siempre, sin tocar la red): imitación de marcas, homoglifos y mezcla de alfabetos, punycode, errores tipográficos, truco `texto@sitio`, IP disfrazadas o internas, acortadores, parámetros de redirección (con análisis del destino incrustado), codificación múltiple, archivos ejecutables, palabras de cebo, puertos y estructura.
 - **Análisis activo** (opcional y con confirmación): DNS, antigüedad del dominio (RDAP), certificado TLS, cadena de redirecciones, formulario de contraseña y meta refresh — desde un servicio de red aislado con protección anti-SSRF.
@@ -23,7 +23,7 @@ LG_NETCHECK_URL=http://127.0.0.1:3100 node server/index.js
 
 ```bash
 npm test            # motor, servidor, servicio de red y fuentes (135 pruebas)
-npm run test:e2e    # navegador real (Playwright + Chromium; 14 pruebas)
+npm run test:e2e    # navegador real (Playwright + Chromium; 16 pruebas)
 ```
 
 ## Documentación
@@ -35,6 +35,7 @@ npm run test:e2e    # navegador real (Playwright + Chromium; 14 pruebas)
 | [docs/CLAVES-API.md](docs/CLAVES-API.md) | Cómo obtener y configurar cada clave sin exponerla |
 | [docs/DESPLIEGUE-AWS.md](docs/DESPLIEGUE-AWS.md) | Despliegue, costos, primer admin, actualizaciones, restauración, verificaciones |
 | [docs/CONFIGURACION.md](docs/CONFIGURACION.md) | Variables de entorno y comandos de consola |
+| [docs/PUBLICAR-RENDER.md](docs/PUBLICAR-RENDER.md) | Publicar gratis en Render e instalar en el celular |
 | [docs/DECISIONES.md](docs/DECISIONES.md) | Registro de decisiones técnicas |
 
 ## Estructura

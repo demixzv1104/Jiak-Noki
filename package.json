@@ -4,11 +4,14 @@
   "private": true,
   "description": "Analizador de seguridad de enlaces (URL) con análisis pasivo, activo aislado e inteligencia de amenazas.",
   "license": "UNLICENSED",
-  "engines": { "node": ">=22.5" },
+  "engines": {
+    "node": ">=22.5"
+  },
   "scripts": {
-    "start": "node server/index.js",
+    "start": "node --no-warnings scripts/start-all.js",
     "netcheck": "node netcheck/index.js",
     "test": "node tests/run-all.js",
-    "test:e2e": "node tests/e2e.test.js"
+    "test:e2e": "node tests/e2e.test.js",
+    "start:web": "node server/index.js"
   }
 }

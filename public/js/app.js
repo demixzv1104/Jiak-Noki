@@ -24,6 +24,28 @@
   /* ===================== Arranque y sesión ===================== */
   window.addEventListener("lg:unauthorized", () => { if (state.me) { state.me = null; toast("Tu sesión terminó. Vuelve a iniciar sesión."); render(); } });
   window.addEventListener("hashchange", render);
+  /* ===================== App instalable (PWA) ===================== */
+  let installPrompt = null;
+  const standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; if (state.me) render(); });
+  window.addEventListener("appinstalled", () => { installPrompt = null; toast("LinkGuard quedó instalada en tu dispositivo"); if (state.me) render(); });
+  if ("serviceWorker" in navigator && location.protocol !== "file:") window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+  async function install() {
+    if (installPrompt) { installPrompt.prompt(); try { await installPrompt.userChoice; } catch (_) {} installPrompt = null; render(); return; }
+    modal({ title: "Instalar LinkGuard", okText: "Entendido", cancelText: "Cerrar", body: h("div", { class: "stack" },
+      isIOS() ? h("ol", {}, h("li", {}, "Abre esta página en Safari."), h("li", {}, "Toca el botón Compartir (cuadro con flecha)."), h("li", {}, "Elige «Agregar a pantalla de inicio»."))
+        : h("ol", {}, h("li", {}, "Abre el menú del navegador (⋮)."), h("li", {}, "Elige «Instalar aplicación» o «Agregar a pantalla de inicio»."))) });
+  }
+  // «Compartir → LinkGuard» desde otra app del celular: llega como /compartir?url=…&text=…
+  (function sharedLink() {
+    if (location.pathname !== "/compartir") return;
+    const q = new URLSearchParams(location.search), text = [q.get("url"), q.get("text"), q.get("title")].filter(Boolean).join(" ");
+    const m = /https?:\/\/[^\s<>"']+/i.exec(text) || /\b[a-z0-9-]+(\.[a-z0-9-]+)+\/?[^\s<>"']*/i.exec(text);
+    state.shared = m ? m[0].slice(0, 4096) : (q.get("url") || "").slice(0, 4096);
+    history.replaceState(null, "", "/#/analizar");
+  })();
+
   async function boot() {
     try { const r = await api("GET", "/api/session"); state.me = r.me; state.registration = r.registration; }
     catch (e) { root.replaceChildren(h("div", { class: "boot" }, "No se pudo conectar con el servidor. ", e.message)); return; }
@@ -54,11 +76,14 @@
       h("div", { class: "brand" }, h("img", { src: "/favicon.svg", alt: "" }), h("div", {}, "LinkGuard", h("small", {}, "Analizador de enlaces"))),
       h("nav", { class: "nav" }, items.map(([id, label, ic]) => h("a", { href: "#/" + id, "aria-current": id === active || (active === "resultado" && id === "analizar") ? "page" : null, onclick: () => side.classList.remove("open") }, icon(ic), label))),
       h("div", { class: "grow" }),
+      !standalone() && (installPrompt || isIOS()) ? h("button", { class: "btn sm primary", type: "button", style: { margin: "0 8px 10px" }, onclick: install }, icon("download"), "Instalar app") : null,
       h("div", { class: "who" }, h("strong", {}, state.me.displayName), h("span", {}, state.me.role === "admin" ? "Administración" : "Usuario"),
         h("div", { class: "row", style: { marginTop: "8px" } }, h("button", { class: "btn sm ghost", type: "button", onclick: logout }, icon("out"), "Cerrar sesión"))));
     const top = h("header", { class: "topbar" }, h("div", { class: "brand" }, h("img", { src: "/favicon.svg", alt: "" }), "LinkGuard"),
       h("button", { class: "btn sm", type: "button", "aria-label": "Abrir menú", onclick: () => side.classList.toggle("open") }, icon("menu")));
-    return h("div", {}, top, h("div", { class: "shell" }, side, main));
+    const tabs = [["panel", "Inicio", "home"], ["analizar", "Analizar", "search"], ["historial", "Historial", "history"], ["estadisticas", "Datos", "chart"], ["configuracion", "Ajustes", "gear"]];
+    const tabbar = h("nav", { class: "tabbar", "aria-label": "Navegación inferior" }, tabs.map(([id, label, ic]) => h("a", { href: "#/" + id, "aria-current": id === active || (active === "resultado" && id === "analizar") ? "page" : null }, icon(ic), h("span", {}, label))));
+    return h("div", {}, top, h("div", { class: "shell" }, side, main), tabbar);
   }
   async function logout() { try { await api("POST", "/api/auth/logout", {}); } catch (_) {} state.me = null; state.current = null; location.hash = ""; render(); }
 
@@ -104,7 +129,8 @@
   /* ===================== Analizador ===================== */
   function analyzer(opts) {
     const err = errBox();
-    const input = h("input", { class: "in", type: "text", id: "url", placeholder: "Pega aquí el enlace, p. ej. https://ejemplo.com/inicio", autocomplete: "off", autocapitalize: "off", spellcheck: "false", maxlength: 4096, "aria-label": "URL a analizar", value: opts && opts.value || "" });
+    const input = h("input", { class: "in", type: "text", id: "url", placeholder: "Pega aquí el enlace, p. ej. https://ejemplo.com/inicio", autocomplete: "off", autocapitalize: "off", spellcheck: "false", maxlength: 4096, "aria-label": "URL a analizar", value: (opts && opts.value) || state.shared || "" });
+    if (state.shared) { state.shared = null; setTimeout(() => toast("Enlace recibido. Revisa la dirección y pulsa Analizar."), 50); }
     const caps = state.caps;
     const activeOn = h("input", { type: "checkbox", id: "active", disabled: !(caps && caps.active) });
     const btn = h("button", { class: "btn primary", type: "submit" }, icon("shield"), "Analizar");
@@ -119,7 +145,9 @@
         state.current = r; location.hash = "#/resultado";
       } catch (ex) { setErr(err, ex); btn.disabled = false; btn.replaceChildren(icon("shield"), "Analizar"); }
     } },
-      h("div", { class: "urlbox" }, input, btn),
+      h("div", { class: "urlbox" }, input,
+        navigator.clipboard && navigator.clipboard.readText ? h("button", { class: "btn", type: "button", onclick: async () => { try { const t = (await navigator.clipboard.readText()).trim(); if (t) { input.value = t.slice(0, 4096); input.focus(); } } catch (_) { toast("Permite el acceso al portapapeles o pega con el teclado"); } } }, icon("copy"), "Pegar") : null,
+        btn),
       h("div", { class: "opts" },
         h("label", { class: "switch", for: "active" }, activeOn, h("span", {}, "Incluir análisis activo", h("span", { class: "faint" }, caps && caps.active ? " · consulta la red y fuentes externas" : " · " + (caps && caps.activeReason || "no disponible")))),
         h("span", { class: "faint" }, "LinkGuard no abre el enlace en tu navegador.")),
@@ -350,6 +378,11 @@
     add(main, h("h1", {}, "Configuración"), h("p", { class: "sub" }, "Tu cuenta y tu privacidad."),
       h("div", { class: "grid g2" }, h("section", { class: "card" }, h("h2", {}, "Privacidad del historial"), prefs),
         h("div", { class: "grid" }, h("section", { class: "card" }, h("h2", {}, "Perfil"), profile), h("section", { class: "card" }, h("h2", {}, "Contraseña"), pass))),
+      h("div", { style: { height: "16px" } }),
+      h("section", { class: "card" }, h("h2", {}, "App en tu dispositivo"),
+        standalone() ? h("p", { class: "ok" }, "Estás usando LinkGuard como app instalada.")
+          : h("div", { class: "stack" }, h("p", { class: "muted" }, "Instala LinkGuard para abrirla desde tu pantalla de inicio como cualquier app. En Android también aparecerá en el menú «Compartir»: comparte un enlace desde WhatsApp, el correo o el navegador y LinkGuard lo recibe listo para analizar."),
+            h("button", { class: "btn primary", type: "button", onclick: install }, icon("download"), "Instalar LinkGuard"))),
       h("div", { style: { height: "16px" } }),
       h("section", { class: "card" }, h("h2", {}, "Mis datos"),
         h("p", { class: "muted" }, "Descarga una copia de tu cuenta e historial, o elimina tu cuenta y todos tus análisis."),

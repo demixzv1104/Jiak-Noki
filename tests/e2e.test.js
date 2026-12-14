@@ -170,6 +170,24 @@ t.test("sesión expirada o cerrada vuelve al acceso", async () => {
   await p.goto(base + "/#/historial"); await p.waitForSelector("button[role=tab]");
   await p.context().close();
 });
+t.test("app instalable: manifiesto, iconos y service worker", async () => {
+  const p = await page();
+  const m = await (await p.request.get(base + "/manifest.webmanifest")).json();
+  assert.equal(m.display, "standalone"); assert.ok(m.icons.some((i) => i.sizes === "512x512" && i.purpose === "maskable")); assert.equal(m.share_target.action, "/compartir");
+  for (const i of m.icons) assert.equal((await p.request.get(base + i.src)).status(), 200, i.src);
+  await p.goto(base + "/"); await p.waitForSelector("form");
+  const sw = await p.evaluate(async () => { const r = await navigator.serviceWorker.ready; return !!r.active; }); assert.equal(sw, true);
+  await p.context().close();
+});
+t.test("compartir desde otra app: el enlace llega listo para analizar (sin analizar solo)", async () => {
+  const p = await page(); await register(p, "share@ej.com", "Shara");
+  await p.goto(base + "/compartir?title=Oferta&text=" + encodeURIComponent("Mira esto https://bbva-seguro.top/acceso urgente"));
+  await p.waitForSelector("#url");
+  assert.equal(await p.inputValue("#url"), "https://bbva-seguro.top/acceso");
+  assert.match(p.url(), /#\/analizar$/);
+  assert.equal(await p.locator(".verdict").count(), 0);
+  await p.context().close();
+});
 t.test("sin errores en consola y sin diálogos", () => {
   const relevant = consoleErrors.filter((e) => !/status of 4\d\d/.test(e));
   assert.deepEqual(relevant, []); assert.deepEqual(alerts, []);

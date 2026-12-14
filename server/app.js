@@ -6,12 +6,13 @@ const { HttpError } = S;
 
 const COOKIE = "lg_session", MAX_BODY = 16 * 1024;
 const PUBLIC = path.join(__dirname, "..", "public");
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json" };
 // CSP de la interfaz: sin scripts ni estilos en línea, sin orígenes externos. Nada del sitio analizado se carga en la página.
 const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests";
 
 function serveStatic(req, res, pathname) {
   let rel;
+  if (pathname === "/compartir") pathname = "/";   // destino de «Compartir» del celular (Web Share Target): misma interfaz
   try { rel = pathname === "/" ? "index.html" : decodeURIComponent(pathname).replace(/^\/+/, ""); } catch (_) { return false; }
   if (rel.includes("\0")) return false;
   const file = path.resolve(PUBLIC, rel);

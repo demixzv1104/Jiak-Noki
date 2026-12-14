@@ -1,0 +1,26 @@
+# Despliegue en Render (plan gratuito), igual que Jiak Noki. Ver docs/PUBLICAR-RENDER.md.
+# Aviso: en el plan gratuito el disco no es permanente; cuentas e historial se borran cuando el servicio se reinicia o se vuelve a desplegar.
+services:
+  - type: web
+    name: linkguard
+    runtime: node
+    plan: free
+    buildCommand: "true"
+    startCommand: node --no-warnings scripts/start-all.js
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: LG_TRUST_PROXY
+        value: "1"
+      - key: GSB_API_KEY
+        sync: false
+      - key: VT_API_KEY
+        sync: false
+      - key: URLHAUS_AUTH_KEY
+        sync: false
+      - key: PHISHTANK_USERNAME
+        sync: false
+      - key: PHISHTANK_APP_KEY
+        sync: false
