@@ -1,0 +1,46 @@
+[Unit]
+Description=LinkGuard - aplicación web
+After=network-online.target linkguard-netcheck.service
+Wants=network-online.target
+
+[Service]
+User=lgapp
+Group=lgapp
+WorkingDirectory=/opt/linkguard/current
+EnvironmentFile=/etc/linkguard/app.env
+ExecStart=/opt/node/bin/node --no-warnings server/index.js
+Restart=on-failure
+RestartSec=3
+# --- Endurecimiento ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/linkguard
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Sin salida a internet: solo loopback
+IPAddressDeny=any
+IPAddressAllow=localhost
+UMask=0077
+MemoryMax=512M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

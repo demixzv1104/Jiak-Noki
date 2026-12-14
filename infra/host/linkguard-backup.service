@@ -1,0 +1,17 @@
+[Unit]
+Description=LinkGuard - respaldo diario de la base de datos
+
+[Service]
+Type=oneshot
+User=lgapp
+Group=lgapp
+WorkingDirectory=/opt/linkguard/current
+EnvironmentFile=/etc/linkguard/app.env
+ExecStart=/opt/node/bin/node --no-warnings server/cli.js backup /var/lib/linkguard/backups 7
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/linkguard
+ProtectHome=yes
+PrivateTmp=yes
+IPAddressDeny=any
+UMask=0077

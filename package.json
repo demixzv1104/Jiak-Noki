@@ -1,0 +1,14 @@
+{
+  "name": "linkguard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Analizador de seguridad de enlaces (URL) con análisis pasivo, activo aislado e inteligencia de amenazas.",
+  "license": "UNLICENSED",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node server/index.js",
+    "netcheck": "node netcheck/index.js",
+    "test": "node tests/run-all.js",
+    "test:e2e": "node tests/e2e.test.js"
+  }
+}

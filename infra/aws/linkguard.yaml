@@ -1,0 +1,233 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  LinkGuard - analizador de enlaces. Una instancia EC2 (Amazon Linux 2023) en una VPC propia, sin SSH
+  (administración por SSM Session Manager), IMDSv2 obligatorio, disco cifrado, instantáneas diarias,
+  claves de API en SSM Parameter Store y TLS automático con Caddy.
+
+Parameters:
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.micro, t3.small, t3.medium, t4g.small, t4g.medium]
+    Description: Tamaño de la instancia (t3.small recomendado; t4g = ARM).
+  DomainName:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$"
+    Description: Dominio propio (opcional). Vacío = se usa <ip>.sslip.io con certificado automático.
+  AcmeEmail:
+    Type: String
+    AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+    Description: Correo para avisos de Let's Encrypt (caducidad de certificados).
+  NodeVersion:
+    Type: String
+    Default: "22.23.5"
+    AllowedPattern: "^22\\.[0-9]+\\.[0-9]+$"
+  CaddyVersion:
+    Type: String
+    Default: "2.10.2"
+    AllowedPattern: "^2\\.[0-9]+\\.[0-9]+$"
+  VolumeSizeGiB:
+    Type: Number
+    Default: 16
+    MinValue: 8
+    MaxValue: 100
+  SnapshotRetentionDays:
+    Type: Number
+    Default: 7
+    MinValue: 1
+    MaxValue: 35
+
+Conditions:
+  HasDomain: !Not [!Equals [!Ref DomainName, ""]]
+  IsArm: !Or [!Equals [!Ref InstanceType, t4g.small], !Equals [!Ref InstanceType, t4g.medium]]
+
+Resources:
+  # ---------------- Red ----------------
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: linkguard-vpc }]
+  Igw:
+    Type: AWS::EC2::InternetGateway
+  IgwAttach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref Igw }
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: linkguard-public }]
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: IgwAttach
+    Properties: { RouteTableId: !Ref RouteTable, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Igw }
+  SubnetRoute:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicSubnet, RouteTableId: !Ref RouteTable }
+
+  # Sin puerto 22: la administración es por SSM Session Manager.
+  WebSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: LinkGuard - solo HTTP/HTTPS de entrada
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: "HTTP (redireccion y ACME)" }
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 8080, ToPort: 8080, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 8443, ToPort: 8443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: udp, FromPort: 53, ToPort: 53, CidrIp: 10.20.0.2/32, Description: DNS de la VPC }
+        - { IpProtocol: tcp, FromPort: 53, ToPort: 53, CidrIp: 10.20.0.2/32, Description: DNS de la VPC }
+        - { IpProtocol: udp, FromPort: 123, ToPort: 123, CidrIp: 169.254.169.123/32, Description: NTP de Amazon }
+
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    DependsOn: IgwAttach
+    Properties: { Domain: vpc, Tags: [{ Key: Name, Value: linkguard-ip }] }
+
+  # ---------------- Artefactos ----------------
+  ReleaseBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }]
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules: [{ Id: versiones-antiguas, Status: Enabled, NoncurrentVersionExpiration: { NoncurrentDays: 30 } }]
+  ReleaseBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ReleaseBucket
+      PolicyDocument:
+        Statement:
+          - Sid: SoloTLS
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt ReleaseBucket.Arn, !Sub "${ReleaseBucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  # ---------------- Permisos mínimos de la instancia ----------------
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+      Policies:
+        - PolicyName: linkguard-minimo
+          PolicyDocument:
+            Statement:
+              - Sid: LeerClavesLinkGuard
+                Effect: Allow
+                Action: [ssm:GetParameter]
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkguard/*"
+              - Sid: DescifrarParametros
+                Effect: Allow
+                Action: kms:Decrypt
+                Resource: "*"
+                Condition: { StringEquals: { "kms:ViaService": !Sub "ssm.${AWS::Region}.amazonaws.com" } }
+              - Sid: LeerPaquetes
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${ReleaseBucket.Arn}/releases/*"
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref InstanceRole] }
+
+  # ---------------- Instancia ----------------
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1, HttpEndpoint: enabled, InstanceMetadataTags: disabled }
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs: { VolumeSize: !Ref VolumeSizeGiB, VolumeType: gp3, Encrypted: true, DeleteOnTermination: false }
+        TagSpecifications:
+          - ResourceType: volume
+            Tags: [{ Key: Name, Value: linkguard-datos }, { Key: linkguard-backup, Value: "true" }]
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !If
+        - IsArm
+        - "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64}}"
+        - "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      SubnetId: !Ref PublicSubnet
+      SecurityGroupIds: [!Ref WebSg]
+      LaunchTemplate: { LaunchTemplateId: !Ref LaunchTemplate, Version: !GetAtt LaunchTemplate.LatestVersionNumber }
+      Monitoring: false
+      Tags: [{ Key: Name, Value: linkguard }]
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            # Espera a que se suba el paquete (infra/aws/deploy.sh) y ejecuta la instalación.
+            set -euo pipefail
+            exec > >(tee -a /var/log/linkguard-bootstrap.log) 2>&1
+            for i in $(seq 1 120); do
+              aws s3 cp --region ${AWS::Region} s3://${ReleaseBucket}/releases/linkguard.tar.gz /root/linkguard.tar.gz && break
+              echo "Esperando el paquete en s3://${ReleaseBucket}/releases/ ($i/120)"; sleep 30
+            done
+            rm -rf /root/lg-release && mkdir /root/lg-release && tar -xzf /root/linkguard.tar.gz -C /root/lg-release
+            bash /root/lg-release/infra/aws/bootstrap.sh /root/lg-release ${AWS::Region} "${Site}" "${AcmeEmail}" "${NodeVersion}" "${CaddyVersion}"
+          - Site: !If [HasDomain, !Ref DomainName, !Join ["", [!Join ["-", !Split [".", !Ref ElasticIp]], ".sslip.io"]]]
+  IpAssoc:
+    Type: AWS::EC2::EIPAssociation
+    Properties: { AllocationId: !GetAtt ElasticIp.AllocationId, InstanceId: !Ref Instance }
+
+  # ---------------- Instantáneas diarias del disco ----------------
+  DlmRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{ Effect: Allow, Principal: { Service: dlm.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole"]
+  SnapshotPolicy:
+    Type: AWS::DLM::LifecyclePolicy
+    Properties:
+      Description: LinkGuard - instantanea diaria del disco
+      State: ENABLED
+      ExecutionRoleArn: !GetAtt DlmRole.Arn
+      PolicyDetails:
+        ResourceTypes: [VOLUME]
+        TargetTags: [{ Key: linkguard-backup, Value: "true" }]
+        Schedules:
+          - Name: diaria
+            CreateRule: { Interval: 24, IntervalUnit: HOURS, Times: ["09:40"] }
+            RetainRule: { Count: !Ref SnapshotRetentionDays }
+            CopyTags: true
+
+Outputs:
+  Url:
+    Description: Dirección de LinkGuard (el certificado tarda 1-2 minutos tras la instalación)
+    Value: !If [HasDomain, !Sub "https://${DomainName}", !Join ["", ["https://", !Join ["-", !Split [".", !Ref ElasticIp]], ".sslip.io"]]]
+  PublicIp:
+    Description: IP pública fija (para el registro DNS A si usas dominio propio)
+    Value: !Ref ElasticIp
+  InstanceId:
+    Value: !Ref Instance
+  ReleaseBucketName:
+    Description: Depósito privado donde deploy.sh sube los paquetes
+    Value: !Ref ReleaseBucket

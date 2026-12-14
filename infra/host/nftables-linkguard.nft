@@ -1,0 +1,35 @@
+#!/usr/sbin/nft -f
+# LinkGuard — firewall de salida por usuario del sistema (segunda capa además de systemd IPAddressDeny).
+#  lgapp  (aplicación web): solo puede hablar con 127.0.0.1 (netcheck). Sin internet.
+#  lgnet  (servicio de red): internet público sí; redes privadas, enlace local, metadatos y loopback (salvo DNS local) no.
+#  Cualquier usuario distinto de root: sin acceso al servicio de metadatos de la instancia (IMDS).
+table inet linkguard
+delete table inet linkguard
+table inet linkguard {
+  set privados4 {
+    type ipv4_addr; flags interval
+    elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24,
+                 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 }
+  }
+  chain output {
+    type filter hook output priority 0; policy accept;
+    ct state established,related accept
+
+    # Metadatos de la instancia: solo root (scripts de arranque y agente SSM)
+    ip daddr 169.254.169.254 meta skuid != 0 counter drop
+    ip6 daddr fd00:ec2::254 meta skuid != 0 counter drop
+
+    # Aplicación web: solo loopback hacia netcheck
+    meta skuid "lgapp" ip daddr 127.0.0.1 tcp dport 3100 accept
+    meta skuid "lgapp" oifname "lo" accept
+    meta skuid "lgapp" counter drop
+
+    # Servicio de red: DNS local (systemd-resolved) y luego solo destinos públicos
+    meta skuid "lgnet" ip daddr 127.0.0.53 udp dport 53 accept
+    meta skuid "lgnet" ip daddr 127.0.0.53 tcp dport 53 accept
+    meta skuid "lgnet" ip daddr @privados4 counter drop
+    meta skuid "lgnet" meta nfproto ipv6 counter drop
+    meta skuid "lgnet" tcp dport != { 80, 443, 8080, 8443 } counter drop
+    meta skuid "lgnet" udp dport != 53 counter drop
+  }
+}

@@ -1,0 +1,47 @@
+[Unit]
+Description=LinkGuard - servicio de red aislado (análisis activo)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=lgnet
+Group=lgnet
+WorkingDirectory=/opt/linkguard/current
+# Las claves se leen de SSM Parameter Store como root y se escriben en un archivo que solo root puede leer;
+# systemd lo carga antes de bajar privilegios. lgapp nunca ve estas claves.
+ExecStartPre=+/usr/local/bin/linkguard-secrets
+EnvironmentFile=/run/linkguard/netcheck.env
+Environment=NODE_ENV=production
+ExecStart=/opt/node/bin/node --no-warnings netcheck/index.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Segunda capa (además de nftables): sin redes privadas ni enlace local
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 fc00::/7 fe80::/10
+UMask=0077
+MemoryMax=384M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target
